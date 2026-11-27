@@ -1,0 +1,1198 @@
+"""Core theme-aware SVG composition canvas for multi-venue CV diagrams.
+
+Implements ``ArchCanvas`` with exact LaTeX print geometry (2 SVG units = 1 pt),
+five strict Z-order layers (bg -> containers -> connectors -> nodes -> labels),
+venue-styled modules (rectangular, white-card, trapezoid, and U-Net bowtie
+silhouettes) with sleek corner status icons, stage containers with repeat
+badges, styled arrows (flow, skip_thick, gradient, init, dashed), operator
+nodes, alignable legend bars, and typographic/math labels.
+"""
+from __future__ import annotations
+
+import math
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from xml.sax.saxutils import escape
+
+try:
+    from .icons import ICON_NAMES, render_icon
+    from .themes import VenueTheme, get_theme, get_width_pt, resolve_layout, shade_hex
+except ImportError:
+    from icons import ICON_NAMES, render_icon
+    from themes import VenueTheme, get_theme, get_width_pt, resolve_layout, shade_hex
+
+_LAYER_ORDER: Tuple[str, ...] = ("bg", "containers", "connectors", "nodes", "labels")
+
+_STATUS_TO_ICON: Dict[str, str] = {
+    "frozen": "snowflake",
+    "trainable": "flame",
+    "locked": "lock",
+    "unfrozen": "unlock",
+}
+
+_ARROW_STYLES: Dict[str, Dict[str, Any]] = {
+    "flow": {"color": "ink", "stroke_width": 1.6, "dashed": False, "dash": "5 4"},
+    "skip_thick": {"color": "#D1D5DB", "stroke_width": 4.0, "dashed": False, "dash": "5 4"},
+    "gradient": {"color": "#16A34A", "stroke_width": 1.5, "dashed": True, "dash": "5 3.5"},
+    "init": {"color": "muted", "stroke_width": 1.45, "dashed": True, "dash": "8 4 2 4"},
+    "dashed": {"color": "ink", "stroke_width": 1.5, "dashed": True, "dash": "5 4"},
+}
+
+_MATH_SYMBOLS: Dict[str, str] = {
+    r"\alpha": "α",
+    r"\beta": "β",
+    r"\gamma": "γ",
+    r"\delta": "δ",
+    r"\epsilon": "ε",
+    r"\varepsilon": "ε",
+    r"\theta": "θ",
+    r"\lambda": "λ",
+    r"\mu": "μ",
+    r"\pi": "π",
+    r"\sigma": "σ",
+    r"\tau": "τ",
+    r"\phi": "φ",
+    r"\omega": "ω",
+    r"\Delta": "Δ",
+    r"\Sigma": "Σ",
+    r"\Omega": "Ω",
+    r"\times": "×",
+    r"\cdot": "·",
+    r"\odot": "⊙",
+    r"\oplus": "⊕",
+    r"\otimes": "⊗",
+    r"\le": "≤",
+    r"\ge": "≥",
+    r"\approx": "≈",
+    r"\neq": "≠",
+    r"\rightarrow": "→",
+    r"\leftarrow": "←",
+    r"\uparrow": "↑",
+    r"\downarrow": "↓",
+    r"\infty": "∞",
+    r"\mathcal{L}": "ℒ",
+}
+
+_MATH_TOKEN_RE = re.compile(r"(_\{[^}]*\}|\^\{[^}]*\}|_[A-Za-z0-9]|\^[A-Za-z0-9])")
+
+
+def _anchor_box(x: float, y: float, w: float, h: float) -> Dict[str, Any]:
+    cx = x + w * 0.5
+    cy = y + h * 0.5
+    return {
+        "x": x,
+        "y": y,
+        "w": w,
+        "h": h,
+        "left": (x, cy),
+        "right": (x + w, cy),
+        "top": (cx, y),
+        "bottom": (cx, y + h),
+        "center": (cx, cy),
+    }
+
+
+def _replace_math_macros(expr: str) -> str:
+    out = expr
+    for macro in sorted(_MATH_SYMBOLS.keys(), key=len, reverse=True):
+        out = out.replace(macro, _MATH_SYMBOLS[macro])
+    return out
+
+
+def _rounded_polygon_path(vertices: Sequence[Tuple[float, float]], radius: float) -> str:
+    """Build a closed SVG path with smooth quadratic-rounded corners."""
+    n = len(vertices)
+    if n < 3:
+        raise ValueError("Polygon requires at least 3 vertices.")
+    if radius <= 0.1:
+        head = f"M {vertices[0][0]:.2f} {vertices[0][1]:.2f}"
+        rest = " ".join(f"L {vx:.2f} {vy:.2f}" for vx, vy in vertices[1:])
+        return f"{head} {rest} Z"
+
+    starts: List[Tuple[float, float]] = []
+    ends: List[Tuple[float, float]] = []
+    for i in range(n):
+        p_prev = vertices[(i - 1) % n]
+        p_curr = vertices[i]
+        p_next = vertices[(i + 1) % n]
+        vx_in, vy_in = p_curr[0] - p_prev[0], p_curr[1] - p_prev[1]
+        vx_out, vy_out = p_next[0] - p_curr[0], p_next[1] - p_curr[1]
+        len_in = math.hypot(vx_in, vy_in)
+        len_out = math.hypot(vx_out, vy_out)
+        r = min(radius, len_in * 0.36, len_out * 0.36)
+        if r > 0.25 and len_in > 1e-6 and len_out > 1e-6:
+            ax = p_curr[0] - (vx_in / len_in) * r
+            ay = p_curr[1] - (vy_in / len_in) * r
+            bx = p_curr[0] + (vx_out / len_out) * r
+            by = p_curr[1] + (vy_out / len_out) * r
+            starts.append((ax, ay))
+            ends.append((bx, by))
+        else:
+            starts.append(p_curr)
+            ends.append(p_curr)
+
+    cmds: List[str] = [f"M {starts[0][0]:.2f} {starts[0][1]:.2f}"]
+    for i in range(n):
+        p_curr = vertices[i]
+        sx, sy = starts[i]
+        ex, ey = ends[i]
+        if i > 0:
+            cmds.append(f"L {sx:.2f} {sy:.2f}")
+        if math.hypot(ex - sx, ey - sy) > 0.1:
+            cmds.append(f"Q {p_curr[0]:.2f} {p_curr[1]:.2f} {ex:.2f} {ey:.2f}")
+    cmds.append("Z")
+    return " ".join(cmds)
+
+
+class ArchCanvas:
+    """5-layer theme-aware SVG architecture diagram builder (2 SVG units = 1 pt)."""
+
+    def __init__(
+        self,
+        venue: str = "cvpr",
+        layout: Optional[str] = None,
+        height_pt: float = 240.0,
+        width_pt: Optional[float] = None,
+        bg: Optional[str] = None,
+    ) -> None:
+        self.venue: str = venue.strip().lower()
+        self.layout: str = resolve_layout(self.venue, layout)
+        self.theme: VenueTheme = get_theme(self.venue, self.layout)
+        self.fonts: Dict[str, str] = dict(self.theme.fonts)
+        self.width_pt: float = float(width_pt) if width_pt is not None else get_width_pt(self.venue, self.layout)
+        self.height_pt: float = float(height_pt)
+        self.w: float = round(self.width_pt * 2.0, 4)
+        self.h: float = round(self.height_pt * 2.0, 4)
+        self.bg: str = self.theme.bg if bg is None else bg
+
+        self.defs: List[str] = []
+        self.layers: Dict[str, List[str]] = {name: [] for name in _LAYER_ORDER}
+        self._markers: Dict[Tuple[str, float], str] = {}
+
+        self._init_default_defs()
+        if self.bg and self.bg.lower() not in ("none", "transparent"):
+            bg_hex = self.resolve_color(self.bg)
+            self.layers["bg"].append(
+                f'<rect x="0" y="0" width="{self.w:.1f}" height="{self.h:.1f}" fill="{escape(bg_hex)}"/>'
+            )
+
+    def _init_default_defs(self) -> None:
+        self.defs.append(
+            '<filter id="pill-shadow" x="-12%" y="-16%" width="124%" height="140%">'
+            '<feDropShadow dx="0" dy="1.2" stdDeviation="1.8" flood-color="#0F172A" flood-opacity="0.06"/>'
+            "</filter>"
+        )
+        self.defs.append(
+            '<filter id="card-shadow" x="-10%" y="-14%" width="120%" height="136%">'
+            '<feDropShadow dx="0" dy="2.0" stdDeviation="2.8" flood-color="#0F172A" flood-opacity="0.08"/>'
+            "</filter>"
+        )
+        for token in ("ink", "muted", "accent", "accent2", "sky", "mint", "peach", "lavender"):
+            line_hex = self._resolve_line_color(token)
+            self._register_marker(f"arrow-{token}", line_hex, marker_size=9.5)
+
+    def _register_marker(self, marker_id: str, hex_color: str, marker_size: float = 9.5) -> str:
+        key = (hex_color.strip().upper(), round(marker_size, 1))
+        if key in self._markers:
+            return self._markers[key]
+        self._markers[key] = marker_id
+        self.defs.append(
+            f'<marker id="{marker_id}" viewBox="0 0 10 10" refX="7.8" refY="5.0" '
+            f'markerUnits="userSpaceOnUse" markerWidth="{marker_size:.1f}" markerHeight="{marker_size:.1f}" '
+            f'orient="auto-start-reverse">'
+            f'<path d="M 1.0 1.6 L 8.6 5.0 L 1.0 8.4 L 2.8 5.0 Z" fill="{escape(hex_color)}"/>'
+            f"</marker>"
+        )
+        return marker_id
+
+    def _ensure_marker(self, hex_color: str, marker_size: float = 9.5) -> str:
+        key = (hex_color.strip().upper(), round(marker_size, 1))
+        if key in self._markers:
+            return self._markers[key]
+        slug = re.sub(r"[^A-Za-z0-9]+", "", hex_color.strip().lower()) or "custom"
+        sz_tag = f"-s{int(round(marker_size * 10))}" if abs(marker_size - 9.5) > 0.2 else ""
+        marker_id = f"arrow-c-{slug}{sz_tag}"
+        return self._register_marker(marker_id, hex_color, marker_size=marker_size)
+
+    # ------------------------------------------------------------------
+    # Layer & Color Resolution Contract
+    # ------------------------------------------------------------------
+    def add(self, svg_fragment: str, layer: str = "nodes") -> None:
+        """Append a raw SVG fragment onto one of the 5 Z-order layers."""
+        if layer not in self.layers:
+            valid = ", ".join(_LAYER_ORDER)
+            raise ValueError(f"Unknown layer {layer!r}. Valid layers: {valid}")
+        self.layers[layer].append(svg_fragment)
+
+    def resolve_color(self, token_or_hex: Optional[str]) -> str:
+        """Resolve a semantic palette token or raw CSS/hex color."""
+        if not token_or_hex:
+            return self.theme.palette["ink"]
+        raw = token_or_hex.strip()
+        if raw.startswith("#") or raw.startswith("rgb") or raw.startswith("url(") or raw.lower() in ("none", "transparent"):
+            return raw
+        key = raw.lower()
+        if key in self.theme.palette:
+            return self.theme.palette[key]
+        if key in self.theme.strokes:
+            return self.theme.strokes[key]
+        return raw
+
+    def resolve_stroke(self, token_or_hex: Optional[str]) -> str:
+        """Resolve a tone-on-tone border color for a semantic token or hex color."""
+        if not token_or_hex:
+            return self.theme.strokes.get("mist", "#94A3B8")
+        raw = token_or_hex.strip()
+        if raw.startswith("#") or raw.startswith("rgb") or raw.lower() in ("none", "transparent"):
+            return raw
+        key = raw.lower()
+        if key in self.theme.strokes:
+            return self.theme.strokes[key]
+        if key in self.theme.palette:
+            pal = self.theme.palette[key]
+            return shade_hex(pal, 0.78) if pal.startswith("#") else pal
+        return raw
+
+    def _resolve_line_color(self, token_or_hex: Optional[str]) -> str:
+        if not token_or_hex:
+            return self.theme.palette["ink"]
+        raw = token_or_hex.strip()
+        if raw.startswith("#") or raw.startswith("rgb"):
+            return raw
+        key = raw.lower()
+        if key in ("ink", "muted", "accent", "accent2", "stage_border"):
+            return self.theme.palette[key]
+        if key in self.theme.strokes:
+            return self.theme.strokes[key]
+        return self.resolve_color(raw)
+
+    # ------------------------------------------------------------------
+    # Internal Box Styling, Typography & Status Icon Helpers
+    # ------------------------------------------------------------------
+    def _resolve_box_style(
+        self,
+        role: str,
+        white_card: bool,
+        hero: bool,
+        shadow: Optional[bool],
+        stroke: Optional[str],
+    ) -> Tuple[str, str, float, str]:
+        role_key = role.strip().lower()
+        is_raw_hex = role.strip().startswith("#")
+
+        if white_card:
+            fill_hex = "#FFFFFF"
+            stroke_hex = self.resolve_stroke(role) if stroke is None else self.resolve_stroke(stroke)
+            stroke_w = (1.65 if hero else 1.40) if stroke_hex.lower() != "none" else 0.0
+            use_shadow = True if shadow is None else shadow
+        elif self.theme.module_stroke_mode == "neutral_hero":
+            is_hero = hero or role_key in ("primary", "accent", "accent2")
+            if not is_hero and not is_raw_hex:
+                fill_hex = self.theme.palette["neutral"]
+                stroke_hex = self.theme.strokes["neutral"] if stroke is None else self.resolve_stroke(stroke)
+                stroke_w = self.theme.module_stroke_width
+            else:
+                if role_key in ("accent", "accent2"):
+                    fill_hex = self.theme.palette["peach"]
+                    default_stroke = self.theme.strokes["peach"]
+                else:
+                    fill_hex = self.resolve_color(role)
+                    default_stroke = self.resolve_stroke(role)
+                stroke_hex = default_stroke if stroke is None else self.resolve_stroke(stroke)
+                stroke_w = max(1.25, self.theme.module_stroke_width)
+            use_shadow = (self.theme.shadow_enabled and hero) if shadow is None else shadow
+        elif self.theme.module_stroke_mode == "none":
+            fill_hex = self.resolve_color(role)
+            if stroke is not None:
+                stroke_hex = self.resolve_stroke(stroke)
+                stroke_w = 1.1 if stroke_hex.lower() != "none" else 0.0
+            elif hero:
+                stroke_hex = self.resolve_stroke(role)
+                stroke_w = 1.25
+            else:
+                stroke_hex = "none"
+                stroke_w = 0.0
+            use_shadow = (self.theme.shadow_enabled and hero) if shadow is None else shadow
+        else:
+            fill_hex = self.resolve_color(role)
+            stroke_hex = self.resolve_stroke(role) if stroke is None else self.resolve_stroke(stroke)
+            stroke_w = (self.theme.module_stroke_width + (0.35 if hero else 0.0)) if stroke_hex.lower() != "none" else 0.0
+            use_shadow = (self.theme.shadow_enabled and hero) if shadow is None else shadow
+
+        filter_attr = ""
+        if use_shadow:
+            filter_attr = ' filter="url(#card-shadow)"' if hero else ' filter="url(#pill-shadow)"'
+        return fill_hex, stroke_hex, stroke_w, filter_attr
+
+    def _build_box_text(
+        self,
+        txt_cx: float,
+        txt_cy: float,
+        label: str,
+        sublabel: Optional[str],
+        font_pt: float,
+        bold: bool,
+        hero: bool,
+        vertical: bool,
+        text_color: Optional[str],
+    ) -> str:
+        ink_hex = self.resolve_color(text_color) if text_color else self.theme.palette["ink"]
+        font_px = font_pt * 2.0
+        lines = [ln for ln in label.split("\n")] if label else []
+        sub_px = max(12.0, (font_pt - 1.2) * 2.0) if sublabel else 0.0
+        line_h = font_px * 1.20
+        total_h = len(lines) * line_h + (sub_px * 1.25 if sublabel else 0.0)
+        start_y = txt_cy - total_h * 0.5 + line_h * 0.5
+        weight = "600" if (bold or hero) else "500"
+
+        text_parts: List[str] = []
+        for idx, line in enumerate(lines):
+            ly = start_y + idx * line_h + font_px * 0.34
+            text_parts.append(
+                f'<text x="{txt_cx:.2f}" y="{ly:.2f}" text-anchor="middle" '
+                f'font-family="{escape(self.fonts["ui"])}" font-size="{font_px:.2f}" '
+                f'font-weight="{weight}" fill="{escape(ink_hex)}">{escape(line)}</text>'
+            )
+        if sublabel:
+            sub_y = start_y + len(lines) * line_h + sub_px * 0.28
+            muted_hex = self.theme.palette["muted"]
+            text_parts.append(
+                f'<text x="{txt_cx:.2f}" y="{sub_y:.2f}" text-anchor="middle" '
+                f'font-family="{escape(self.fonts["ui"])}" font-size="{sub_px:.2f}" '
+                f'font-weight="500" fill="{escape(muted_hex)}">{escape(sublabel)}</text>'
+            )
+
+        if not text_parts:
+            return ""
+        joined = "".join(text_parts)
+        if vertical:
+            return f'<g transform="rotate(-90 {txt_cx:.2f} {txt_cy:.2f})">{joined}</g>'
+        return joined
+
+    def _add_status_icon(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        status: Optional[str],
+        status_variant: str = "compact",
+        opacity: float = 1.0,
+    ) -> None:
+        if not status:
+            return
+        sv = status_variant.strip().lower()
+        if sv not in ("compact", "outline", "badge"):
+            raise ValueError(f"Invalid status_variant {status_variant!r}. Expected 'compact', 'outline', or 'badge'.")
+        icon_name = _STATUS_TO_ICON.get(status.strip().lower(), status.strip().lower())
+        if sv == "badge":
+            icon_sz = 17.0
+            bx = min(self.w - icon_sz - 1.0, x + w - icon_sz * 0.68)
+            by = max(1.0, y - icon_sz * 0.32)
+            frag = render_icon(icon_name, bx, by, size=icon_sz, variant="badge")
+        else:
+            # Sleek borderless academic icon without web-UI circle backdrop
+            icon_sz = 14.0
+            bx = min(self.w - icon_sz - 1.0, x + w - icon_sz * 0.62)
+            by = max(1.0, y - icon_sz * 0.30)
+            frag = render_icon(icon_name, bx, by, size=icon_sz, variant="outline")
+        if opacity < 0.999:
+            frag = f'<g opacity="{opacity:.2f}">{frag}</g>'
+        self.add(frag, layer="labels")
+
+    # ------------------------------------------------------------------
+    # Core Diagram Primitives
+    # ------------------------------------------------------------------
+    def module_box(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str,
+        role: str = "sky",
+        vertical: bool = False,
+        hero: bool = False,
+        shadow: Optional[bool] = None,
+        stroke: Optional[str] = None,
+        rx: Optional[float] = None,
+        font_pt: float = 7.8,
+        bold: bool = False,
+        status: Optional[str] = None,
+        icon: Optional[str] = None,
+        sublabel: Optional[str] = None,
+        layer: str = "nodes",
+        text_color: Optional[str] = None,
+        white_card: bool = False,
+        opacity: float = 1.0,
+        status_variant: str = "compact",
+    ) -> Dict[str, Any]:
+        """Draw a venue-styled rounded neural module box and return its anchors."""
+        rx_val = self.theme.module_rx if rx is None else float(rx)
+        fill_hex, stroke_hex, stroke_w, filter_attr = self._resolve_box_style(
+            role=role, white_card=white_card, hero=hero, shadow=shadow, stroke=stroke
+        )
+        stroke_attr = (
+            f' stroke="{escape(stroke_hex)}" stroke-width="{stroke_w:.2f}"'
+            if stroke_w > 0 and stroke_hex.lower() != "none"
+            else ' stroke="none"'
+        )
+        parts: List[str] = [
+            f'<rect x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{h:.2f}" '
+            f'rx="{rx_val:.2f}" ry="{rx_val:.2f}" fill="{escape(fill_hex)}"{stroke_attr}{filter_attr}/>'
+        ]
+
+        cx = x + w * 0.5
+        cy = y + h * 0.5
+        txt_cx = cx
+        txt_cy = cy
+
+        if icon:
+            icon_key = _STATUS_TO_ICON.get(icon.strip().lower(), icon.strip().lower())
+            if vertical:
+                icon_sz = min(w * 0.58, 18.0)
+                ix = cx - icon_sz * 0.5
+                iy = y + 7.0
+                parts.append(render_icon(icon_key, ix, iy, size=icon_sz, variant="outline"))
+                txt_cy = cy + icon_sz * 0.45
+            else:
+                icon_sz = min(h * 0.50, 18.0)
+                ix = x + 9.0
+                iy = cy - icon_sz * 0.5
+                parts.append(render_icon(icon_key, ix, iy, size=icon_sz, variant="outline"))
+                txt_cx = cx + icon_sz * 0.42
+
+        txt_svg = self._build_box_text(
+            txt_cx=txt_cx,
+            txt_cy=txt_cy,
+            label=label,
+            sublabel=sublabel,
+            font_pt=font_pt,
+            bold=bold,
+            hero=hero,
+            vertical=vertical,
+            text_color=text_color,
+        )
+        if txt_svg:
+            parts.append(txt_svg)
+
+        body = "".join(parts)
+        if opacity < 0.999:
+            body = f'<g opacity="{opacity:.2f}">{body}</g>'
+        self.add(body, layer=layer)
+
+        self._add_status_icon(x, y, w, status=status, status_variant=status_variant, opacity=opacity)
+        return _anchor_box(x, y, w, h)
+
+    def trapezoid_box(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        direction: str = "right",
+        label: str = "",
+        role: str = "sky",
+        shrink: float = 0.22,
+        white_card: bool = False,
+        hero: bool = False,
+        shadow: Optional[bool] = None,
+        status: Optional[str] = None,
+        status_variant: str = "compact",
+        stroke: Optional[str] = None,
+        rx: Optional[float] = None,
+        font_pt: float = 7.5,
+        bold: bool = False,
+        opacity: float = 1.0,
+        vertical: bool = False,
+        sublabel: Optional[str] = None,
+        layer: str = "nodes",
+        text_color: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Draw a rounded trapezoid encoder/decoder/upsample block and return anchors."""
+        dir_key = direction.strip().lower()
+        if dir_key not in ("right", "left", "up", "down"):
+            raise ValueError(f"Invalid direction {direction!r}. Expected 'right', 'left', 'up', or 'down'.")
+        shrink_val = max(0.0, min(0.45, float(shrink)))
+        rx_val = self.theme.module_rx if rx is None else float(rx)
+
+        cx = x + w * 0.5
+        cy = y + h * 0.5
+        if dir_key == "right":
+            dy = h * shrink_val
+            verts = [(x, y), (x + w, y + dy), (x + w, y + h - dy), (x, y + h)]
+            anchors = {
+                "x": x, "y": y, "w": w, "h": h,
+                "left": (x, cy), "right": (x + w, cy),
+                "top": (cx, y + dy * 0.5), "bottom": (cx, y + h - dy * 0.5),
+                "center": (cx, cy),
+            }
+        elif dir_key == "left":
+            dy = h * shrink_val
+            verts = [(x, y + dy), (x + w, y), (x + w, y + h), (x, y + h - dy)]
+            anchors = {
+                "x": x, "y": y, "w": w, "h": h,
+                "left": (x, cy), "right": (x + w, cy),
+                "top": (cx, y + dy * 0.5), "bottom": (cx, y + h - dy * 0.5),
+                "center": (cx, cy),
+            }
+        elif dir_key == "up":
+            dx = w * shrink_val
+            verts = [(x + dx, y), (x + w - dx, y), (x + w, y + h), (x, y + h)]
+            anchors = {
+                "x": x, "y": y, "w": w, "h": h,
+                "left": (x + dx * 0.5, cy), "right": (x + w - dx * 0.5, cy),
+                "top": (cx, y), "bottom": (cx, y + h),
+                "center": (cx, cy),
+            }
+        else:  # "down"
+            dx = w * shrink_val
+            verts = [(x, y), (x + w, y), (x + w - dx, y + h), (x + dx, y + h)]
+            anchors = {
+                "x": x, "y": y, "w": w, "h": h,
+                "left": (x + dx * 0.5, cy), "right": (x + w - dx * 0.5, cy),
+                "top": (cx, y), "bottom": (cx, y + h),
+                "center": (cx, cy),
+            }
+
+        fill_hex, stroke_hex, stroke_w, filter_attr = self._resolve_box_style(
+            role=role, white_card=white_card, hero=hero, shadow=shadow, stroke=stroke
+        )
+        stroke_attr = (
+            f' stroke="{escape(stroke_hex)}" stroke-width="{stroke_w:.2f}" stroke-linejoin="round"'
+            if stroke_w > 0 and stroke_hex.lower() != "none"
+            else ' stroke="none"'
+        )
+        path_d = _rounded_polygon_path(verts, rx_val)
+        parts: List[str] = [
+            f'<path d="{path_d}" fill="{escape(fill_hex)}"{stroke_attr}{filter_attr}/>'
+        ]
+
+        txt_svg = self._build_box_text(
+            txt_cx=cx,
+            txt_cy=cy,
+            label=label,
+            sublabel=sublabel,
+            font_pt=font_pt,
+            bold=bold,
+            hero=hero,
+            vertical=vertical,
+            text_color=text_color,
+        )
+        if txt_svg:
+            parts.append(txt_svg)
+
+        body = f'<g class="trapezoid-box">{"".join(parts)}</g>'
+        if opacity < 0.999:
+            body = f'<g opacity="{opacity:.2f}">{body}</g>'
+        self.add(body, layer=layer)
+
+        self._add_status_icon(x, y, w, status=status, status_variant=status_variant, opacity=opacity)
+        return anchors
+
+    def bowtie_box(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        role: str = "peach",
+        waist: float = 0.58,
+        white_card: bool = False,
+        hero: bool = False,
+        shadow: bool = True,
+        status: Optional[str] = None,
+        status_variant: str = "compact",
+        stroke: Optional[str] = None,
+        rx: Optional[float] = None,
+        font_pt: float = 7.8,
+        bold: bool = False,
+        opacity: float = 1.0,
+        sublabel: Optional[str] = None,
+        layer: str = "nodes",
+        text_color: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Draw a Diffusion U-Net hourglass/bowtie silhouette and return anchors."""
+        waist_val = max(0.25, min(0.92, float(waist)))
+        rx_val = self.theme.module_rx if rx is None else float(rx)
+        cx = x + w * 0.5
+        cy = y + h * 0.5
+        dip = h * (1.0 - waist_val) * 0.5
+
+        verts = [
+            (x, y),
+            (cx, y + dip),
+            (x + w, y),
+            (x + w, y + h),
+            (cx, y + h - dip),
+            (x, y + h),
+        ]
+        fill_hex, stroke_hex, stroke_w, filter_attr = self._resolve_box_style(
+            role=role, white_card=white_card, hero=hero, shadow=shadow, stroke=stroke
+        )
+        stroke_attr = (
+            f' stroke="{escape(stroke_hex)}" stroke-width="{stroke_w:.2f}" stroke-linejoin="round"'
+            if stroke_w > 0 and stroke_hex.lower() != "none"
+            else ' stroke="none"'
+        )
+        path_d = _rounded_polygon_path(verts, rx_val)
+        parts: List[str] = [
+            f'<path d="{path_d}" fill="{escape(fill_hex)}"{stroke_attr}{filter_attr}/>'
+        ]
+
+        txt_svg = self._build_box_text(
+            txt_cx=cx,
+            txt_cy=cy,
+            label=label,
+            sublabel=sublabel,
+            font_pt=font_pt,
+            bold=bold,
+            hero=hero,
+            vertical=False,
+            text_color=text_color,
+        )
+        if txt_svg:
+            parts.append(txt_svg)
+
+        body = f'<g class="bowtie-box">{"".join(parts)}</g>'
+        if opacity < 0.999:
+            body = f'<g opacity="{opacity:.2f}">{body}</g>'
+        self.add(body, layer=layer)
+
+        self._add_status_icon(x, y, w, status=status, status_variant=status_variant, opacity=opacity)
+        return {
+            "x": x,
+            "y": y,
+            "w": w,
+            "h": h,
+            "left": (x, cy),
+            "right": (x + w, cy),
+            "top": (cx, y + dip),
+            "bottom": (cx, y + h - dip),
+            "center": (cx, cy),
+        }
+
+    def stage_group(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: Optional[str] = None,
+        repeat: Optional[str] = None,
+        fill: str = "surface",
+        stroke: Optional[str] = None,
+        dashed: bool = True,
+        rx: float = 9.0,
+        title_pos: str = "top",
+        title_pt: float = 8.0,
+        fill_opacity: float = 0.72,
+        layer: str = "containers",
+    ) -> Dict[str, Any]:
+        """Draw a rounded stage/module container with optional title and ×N repeat badge."""
+        fill_hex = self.resolve_color(fill)
+        stroke_hex = (
+            self.resolve_stroke(stroke)
+            if stroke is not None
+            else self.theme.palette.get("stage_border", "#64748B")
+        )
+        dash_attr = ' stroke-dasharray="5.5 4.0"' if dashed else ""
+        fill_op_attr = "" if fill_hex.lower() in ("none", "transparent") else f' fill-opacity="{fill_opacity:.2f}"'
+        self.add(
+            f'<rect x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{h:.2f}" '
+            f'rx="{rx:.2f}" ry="{rx:.2f}" fill="{escape(fill_hex)}"{fill_op_attr} '
+            f'stroke="{escape(stroke_hex)}" stroke-width="1.20"{dash_attr}/>',
+            layer=layer,
+        )
+
+        if title:
+            title_px = title_pt * 2.0
+            pos = title_pos.strip().lower()
+            if pos in ("top-center", "center"):
+                tx, ty, anchor = x + w * 0.5, y + title_px + 3.0, "middle"
+            elif pos in ("bottom", "bottom-center"):
+                tx, ty, anchor = x + w * 0.5, y + h - 8.0, "middle"
+            elif pos == "bottom-left":
+                tx, ty, anchor = x + 12.0, y + h - 8.0, "start"
+            else:
+                tx, ty, anchor = x + 12.0, y + title_px + 3.0, "start"
+
+            self.add(
+                f'<text x="{tx:.2f}" y="{ty:.2f}" text-anchor="{anchor}" '
+                f'font-family="{escape(self.fonts["title"])}" font-size="{title_px:.2f}" '
+                f'font-weight="600" fill="{escape(self.theme.palette["ink"])}">{escape(title)}</text>',
+                layer="labels",
+            )
+
+        if repeat:
+            rep_pt = 6.8
+            rep_px = rep_pt * 2.0
+            pill_w = max(28.0, len(repeat) * rep_px * 0.62 + 12.0)
+            pill_h = rep_px + 6.0
+            px = x + w - pill_w - 8.0
+            py = y + 6.0
+            badge_rx = min(self.theme.module_rx, pill_h * 0.35)
+            badge_fill = self.theme.palette.get("sky", "#E0F2FE")
+            badge_stroke = self.theme.strokes.get("sky", "#60A5FA")
+            self.add(
+                f'<g class="stage-repeat">'
+                f'<rect x="{px:.2f}" y="{py:.2f}" width="{pill_w:.2f}" height="{pill_h:.2f}" '
+                f'rx="{badge_rx:.2f}" fill="{escape(badge_fill)}" '
+                f'stroke="{escape(badge_stroke)}" stroke-width="1.0"/>'
+                f'<text x="{px + pill_w * 0.5:.2f}" y="{py + pill_h * 0.5 + rep_px * 0.34:.2f}" '
+                f'text-anchor="middle" font-family="{escape(self.fonts["ui"])}" '
+                f'font-size="{rep_px:.2f}" font-weight="600" '
+                f'fill="{escape(self.theme.palette["ink"])}">{escape(repeat)}</text>'
+                f"</g>",
+                layer="labels",
+            )
+
+        return _anchor_box(x, y, w, h)
+
+    def _build_arrow_path(
+        self,
+        pts: Sequence[Tuple[float, float]],
+        curved: bool,
+        corner_r: float,
+    ) -> Tuple[str, Tuple[float, float]]:
+        n = len(pts)
+        if n == 2:
+            (x0, y0), (x1, y1) = pts[0], pts[1]
+            if not curved:
+                d = f"M {x0:.2f} {y0:.2f} L {x1:.2f} {y1:.2f}"
+                mid = ((x0 + x1) * 0.5, (y0 + y1) * 0.5)
+                return d, mid
+            dx = x1 - x0
+            dy = y1 - y0
+            if abs(dx) >= abs(dy):
+                c1x, c1y = x0 + dx * 0.48, y0
+                c2x, c2y = x1 - dx * 0.48, y1
+            else:
+                c1x, c1y = x0, y0 + dy * 0.48
+                c2x, c2y = x1, y1 - dy * 0.48
+            d = f"M {x0:.2f} {y0:.2f} C {c1x:.2f} {c1y:.2f}, {c2x:.2f} {c2y:.2f}, {x1:.2f} {y1:.2f}"
+            mx = 0.125 * x0 + 0.375 * c1x + 0.375 * c2x + 0.125 * x1
+            my = 0.125 * y0 + 0.375 * c1y + 0.375 * c2y + 0.125 * y1
+            return d, (mx, my)
+
+        seg_lens: List[float] = []
+        total_len = 0.0
+        for i in range(n - 1):
+            dl = math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])
+            seg_lens.append(dl)
+            total_len += dl
+        mid = pts[n // 2]
+        if total_len > 1e-6:
+            target = total_len * 0.5
+            acc = 0.0
+            for i, dl in enumerate(seg_lens):
+                if acc + dl >= target and dl > 1e-6:
+                    t = (target - acc) / dl
+                    mid = (
+                        pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t,
+                        pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t,
+                    )
+                    break
+                acc += dl
+
+        if curved:
+            cmds = [f"M {pts[0][0]:.2f} {pts[0][1]:.2f}"]
+            for i in range(n - 1):
+                p0 = pts[max(0, i - 1)]
+                p1 = pts[i]
+                p2 = pts[i + 1]
+                p3 = pts[min(n - 1, i + 2)]
+                c1x = p1[0] + (p2[0] - p0[0]) / 6.0
+                c1y = p1[1] + (p2[1] - p0[1]) / 6.0
+                c2x = p2[0] - (p3[0] - p1[0]) / 6.0
+                c2y = p2[1] - (p3[1] - p1[1]) / 6.0
+                cmds.append(
+                    f"C {c1x:.2f} {c1y:.2f}, {c2x:.2f} {c2y:.2f}, {p2[0]:.2f} {p2[1]:.2f}"
+                )
+            return " ".join(cmds), mid
+
+        cmds = [f"M {pts[0][0]:.2f} {pts[0][1]:.2f}"]
+        for i in range(1, n - 1):
+            p_prev = pts[i - 1]
+            p_curr = pts[i]
+            p_next = pts[i + 1]
+            vx_in, vy_in = p_curr[0] - p_prev[0], p_curr[1] - p_prev[1]
+            vx_out, vy_out = p_next[0] - p_curr[0], p_next[1] - p_curr[1]
+            len_in = math.hypot(vx_in, vy_in)
+            len_out = math.hypot(vx_out, vy_out)
+            r = min(corner_r, len_in * 0.45, len_out * 0.45)
+            if r > 0.5 and len_in > 1e-6 and len_out > 1e-6:
+                ux_in, uy_in = vx_in / len_in, vy_in / len_in
+                ux_out, uy_out = vx_out / len_out, vy_out / len_out
+                ax, ay = p_curr[0] - ux_in * r, p_curr[1] - uy_in * r
+                bx, by = p_curr[0] + ux_out * r, p_curr[1] + uy_out * r
+                cmds.append(f"L {ax:.2f} {ay:.2f}")
+                cmds.append(f"Q {p_curr[0]:.2f} {p_curr[1]:.2f} {bx:.2f} {by:.2f}")
+            else:
+                cmds.append(f"L {p_curr[0]:.2f} {p_curr[1]:.2f}")
+        cmds.append(f"L {pts[-1][0]:.2f} {pts[-1][1]:.2f}")
+        return " ".join(cmds), mid
+
+    def arrow(
+        self,
+        points: Sequence[Tuple[float, float]],
+        color: Optional[str] = None,
+        stroke_width: Optional[float] = None,
+        dashed: Optional[bool] = None,
+        dash: Optional[str] = None,
+        head: bool = True,
+        start_head: bool = False,
+        curved: bool = False,
+        corner_r: float = 8.0,
+        label: Optional[str] = None,
+        label_offset: Tuple[float, float] = (0.0, -7.0),
+        label_pt: float = 6.8,
+        math_label: bool = False,
+        style: str = "flow",
+        layer: str = "connectors",
+    ) -> None:
+        """Draw a styled straight, rounded-elbow, or cubic-Bezier connector arrow."""
+        if len(points) < 2:
+            raise ValueError("arrow() requires at least 2 points.")
+
+        style_key = style.strip().lower()
+        if style_key not in _ARROW_STYLES:
+            valid = ", ".join(_ARROW_STYLES.keys())
+            raise ValueError(f"Unknown arrow style {style!r}. Valid styles: {valid}")
+        preset = _ARROW_STYLES[style_key]
+
+        eff_color = preset["color"] if color is None else color
+        eff_sw = float(preset["stroke_width"] if stroke_width is None else stroke_width)
+        eff_dashed = bool(preset["dashed"] if dashed is None else dashed)
+        eff_dash = preset["dash"] if dash is None else dash
+
+        line_hex = self._resolve_line_color(eff_color)
+        marker_sz = 13.5 if eff_sw >= 3.0 else 9.5
+        marker_id = self._ensure_marker(line_hex, marker_size=marker_sz) if (head or start_head) else None
+        d, (mx, my) = self._build_arrow_path(points, curved=curved, corner_r=corner_r)
+
+        attrs = [
+            f'd="{d}"',
+            'fill="none"',
+            f'stroke="{escape(line_hex)}"',
+            f'stroke-width="{eff_sw:.2f}"',
+            'stroke-linecap="round"',
+            'stroke-linejoin="round"',
+        ]
+        if eff_dashed:
+            attrs.append(f'stroke-dasharray="{escape(eff_dash)}"')
+        if head and marker_id:
+            attrs.append(f'marker-end="url(#{marker_id})"')
+        if start_head and marker_id:
+            attrs.append(f'marker-start="url(#{marker_id})"')
+
+        self.add(f'<path {" ".join(attrs)}/>', layer=layer)
+
+        if label:
+            lx = mx + label_offset[0]
+            ly = my + label_offset[1]
+            lbl_color = "muted" if (style_key == "skip_thick" and color is None) else eff_color
+            if math_label:
+                self.math_label(lx, ly, label, font_pt=label_pt, color=lbl_color, halo=True, layer="labels")
+            else:
+                self.label(lx, ly, label, font_pt=label_pt, color=lbl_color, halo=True, layer="labels")
+
+    def op_node(
+        self,
+        cx: float,
+        cy: float,
+        symbol: str = "+",
+        r: float = 10.0,
+        color: str = "ink",
+        fill: str = "#FFFFFF",
+        stroke_width: float = 1.5,
+        layer: str = "nodes",
+    ) -> Dict[str, Any]:
+        """Draw a crisp circular math/fusion operator node (⊕, ⊗, ⊙, ©)."""
+        stroke_hex = self._resolve_line_color(color)
+        fill_hex = self.resolve_color(fill)
+        parts = [
+            f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" '
+            f'fill="{escape(fill_hex)}" stroke="{escape(stroke_hex)}" '
+            f'stroke-width="{stroke_width:.2f}"/>'
+        ]
+
+        sym = symbol.strip()
+        arm = r * 0.48
+        if sym in ("+", "add", "⊕"):
+            parts.append(
+                f'<line x1="{cx - arm:.2f}" y1="{cy:.2f}" x2="{cx + arm:.2f}" y2="{cy:.2f}" '
+                f'stroke="{escape(stroke_hex)}" stroke-width="{stroke_width:.2f}" stroke-linecap="round"/>'
+                f'<line x1="{cx:.2f}" y1="{cy - arm:.2f}" x2="{cx:.2f}" y2="{cy + arm:.2f}" '
+                f'stroke="{escape(stroke_hex)}" stroke-width="{stroke_width:.2f}" stroke-linecap="round"/>'
+            )
+        elif sym in ("*", "x", "×", "mul", "⊗"):
+            d = arm * 0.78
+            parts.append(
+                f'<line x1="{cx - d:.2f}" y1="{cy - d:.2f}" x2="{cx + d:.2f}" y2="{cy + d:.2f}" '
+                f'stroke="{escape(stroke_hex)}" stroke-width="{stroke_width:.2f}" stroke-linecap="round"/>'
+                f'<line x1="{cx + d:.2f}" y1="{cy - d:.2f}" x2="{cx - d:.2f}" y2="{cy + d:.2f}" '
+                f'stroke="{escape(stroke_hex)}" stroke-width="{stroke_width:.2f}" stroke-linecap="round"/>'
+            )
+        elif sym in (".", "dot", "⊙"):
+            parts.append(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{max(2.0, r * 0.28):.2f}" fill="{escape(stroke_hex)}"/>')
+        else:
+            glyph = "C" if sym.lower() in ("c", "concat", "©") else sym
+            font_px = max(12.0, r * 1.25)
+            parts.append(
+                f'<text x="{cx:.2f}" y="{cy + font_px * 0.35:.2f}" text-anchor="middle" '
+                f'font-family="{escape(self.fonts["ui"])}" font-size="{font_px:.2f}" '
+                f'font-weight="600" fill="{escape(stroke_hex)}">{escape(glyph)}</text>'
+            )
+
+        self.add(f'<g class="op-node">{"".join(parts)}</g>', layer=layer)
+        box = _anchor_box(cx - r, cy - r, r * 2.0, r * 2.0)
+        box["r"] = r
+        return box
+
+    def dash_dot_divider(
+        self,
+        x1: float,
+        y: float,
+        x2: float,
+        color: str = "muted",
+        stroke_width: float = 1.2,
+        layer: str = "containers",
+    ) -> None:
+        """Draw a horizontal dash-dot section divider separating pipeline and zoom-ins."""
+        stroke_hex = self._resolve_line_color(color)
+        self.add(
+            f'<line x1="{x1:.2f}" y1="{y:.2f}" x2="{x2:.2f}" y2="{y:.2f}" '
+            f'stroke="{escape(stroke_hex)}" stroke-width="{stroke_width:.2f}" '
+            f'stroke-dasharray="8 4 2 4" stroke-linecap="round"/>',
+            layer=layer,
+        )
+
+    def legend_bar(
+        self,
+        x: float = 0.0,
+        y: float = 0.0,
+        items: Sequence[Tuple[str, str]] = (),
+        gap: float = 92.0,
+        font_pt: float = 7.0,
+        icon_size: float = 16.0,
+        variant: str = "badge",
+        bg: Optional[str] = "surface",
+        stroke: Optional[str] = "mist",
+        padding_x: float = 12.0,
+        padding_y: float = 6.0,
+        align: str = "left",
+        center_x: Optional[float] = None,
+        layer: str = "labels",
+    ) -> Dict[str, Any]:
+        """Draw a compact horizontal legend bar with optional left/center alignment."""
+        align_key = align.strip().lower()
+        if align_key not in ("left", "center"):
+            raise ValueError(f"Invalid align {align!r}. Expected 'left' or 'center'.")
+        if not items:
+            origin_x = center_x if center_x is not None else x
+            return _anchor_box(origin_x, y, 0.0, 0.0)
+
+        font_px = font_pt * 2.0
+        bar_h = max(icon_size, font_px) + padding_y * 2.0
+
+        slot_widths: List[float] = []
+        for _, text in items:
+            est_w = icon_size + 7.0 + len(text) * font_px * 0.56 + 14.0
+            slot_widths.append(max(gap, est_w))
+        total_w = padding_x * 2.0 + sum(slot_widths) - 14.0
+
+        if center_x is not None:
+            left_x = float(center_x) - total_w * 0.5
+        elif align_key == "center":
+            left_x = float(x) - total_w * 0.5
+        else:
+            left_x = float(x)
+
+        if bg and bg.lower() not in ("none", "transparent"):
+            bg_hex = self.resolve_color(bg)
+            st_hex = self.resolve_stroke(stroke) if stroke else self.theme.strokes.get("mist", "#CBD5E1")
+            bar_rx = min(self.theme.module_rx + 1.5, bar_h * 0.35)
+            self.add(
+                f'<rect x="{left_x:.2f}" y="{y:.2f}" width="{total_w:.2f}" height="{bar_h:.2f}" '
+                f'rx="{bar_rx:.2f}" fill="{escape(bg_hex)}" '
+                f'stroke="{escape(st_hex)}" stroke-width="0.95"/>',
+                layer="containers",
+            )
+
+        cy = y + bar_h * 0.5
+        cursor_x = left_x + padding_x
+        ink_hex = self.theme.palette["ink"]
+        parts: List[str] = []
+
+        for (key, text), slot_w in zip(items, slot_widths):
+            norm_key = _STATUS_TO_ICON.get(key.strip().lower(), key.strip().lower())
+            iy = cy - icon_size * 0.5
+            if norm_key in ICON_NAMES:
+                parts.append(render_icon(norm_key, cursor_x, iy, size=icon_size, variant=variant))
+            else:
+                sw_fill = self.resolve_color(key)
+                sw_stroke = self.resolve_stroke(key)
+                parts.append(
+                    f'<rect x="{cursor_x:.2f}" y="{iy + 1.0:.2f}" '
+                    f'width="{icon_size:.2f}" height="{icon_size - 2.0:.2f}" '
+                    f'rx="3.0" fill="{escape(sw_fill)}" stroke="{escape(sw_stroke)}" stroke-width="1.0"/>'
+                )
+
+            tx = cursor_x + icon_size + 6.5
+            ty = cy + font_px * 0.34
+            parts.append(
+                f'<text x="{tx:.2f}" y="{ty:.2f}" text-anchor="start" '
+                f'font-family="{escape(self.fonts["ui"])}" font-size="{font_px:.2f}" '
+                f'font-weight="500" fill="{escape(ink_hex)}">{escape(text)}</text>'
+            )
+            cursor_x += slot_w
+
+        self.add(f'<g class="legend-bar">{"".join(parts)}</g>', layer=layer)
+        return _anchor_box(left_x, y, total_w, bar_h)
+
+    def label(
+        self,
+        x: float,
+        y: float,
+        text: str,
+        font_pt: float = 7.8,
+        color: str = "ink",
+        anchor: str = "middle",
+        bold: bool = False,
+        italic: bool = False,
+        font_family: Optional[str] = None,
+        halo: bool = False,
+        rotate: Optional[float] = None,
+        line_height: float = 1.22,
+        layer: str = "labels",
+    ) -> None:
+        """Render a single- or multi-line crisp UI label."""
+        font_px = font_pt * 2.0
+        fill_hex = self._resolve_line_color(color)
+        fam = font_family if font_family is not None else self.fonts["ui"]
+        weight = "600" if bold else "500"
+        style_attr = ' font-style="italic"' if italic else ""
+        halo_attr = (
+            ' stroke="#FFFFFF" stroke-width="3.6" stroke-linejoin="round" paint-order="stroke"'
+            if halo
+            else ""
+        )
+        lines = text.split("\n")
+        step = font_px * line_height
+        parts: List[str] = []
+        for idx, line in enumerate(lines):
+            ly = y + idx * step
+            parts.append(
+                f'<text x="{x:.2f}" y="{ly:.2f}" text-anchor="{escape(anchor)}" '
+                f'font-family="{escape(fam)}" font-size="{font_px:.2f}" '
+                f'font-weight="{weight}"{style_attr} fill="{escape(fill_hex)}"{halo_attr}>'
+                f"{escape(line)}</text>"
+            )
+        frag = "".join(parts)
+        if rotate is not None:
+            frag = f'<g transform="rotate({rotate:.2f} {x:.2f} {y:.2f})">{frag}</g>'
+        self.add(frag, layer=layer)
+
+    def math_label(
+        self,
+        x: float,
+        y: float,
+        expr: str,
+        font_pt: float = 7.5,
+        color: str = "ink",
+        anchor: str = "middle",
+        italic: bool = True,
+        bold: bool = False,
+        halo: bool = False,
+        layer: str = "labels",
+    ) -> None:
+        """Render a math/tensor label supporting ``_{sub}``, ``^{sup}``, ``_x``, ``^x``."""
+        font_px = font_pt * 2.0
+        sub_px = max(12.0, round(font_px * 0.78, 2))
+        fill_hex = self._resolve_line_color(color)
+        fam = self.fonts["math"]
+        weight = "600" if bold else "400"
+        style_attr = ' font-style="italic"' if italic else ""
+        halo_attr = (
+            ' stroke="#FFFFFF" stroke-width="3.6" stroke-linejoin="round" paint-order="stroke"'
+            if halo
+            else ""
+        )
+
+        clean_expr = _replace_math_macros(expr)
+        tokens = _MATH_TOKEN_RE.split(clean_expr)
+        spans: List[str] = []
+        current_shift = 0.0
+
+        for tok in tokens:
+            if not tok:
+                continue
+            if tok.startswith("_") or tok.startswith("^"):
+                is_sub = tok.startswith("_")
+                inner = tok[2:-1] if len(tok) >= 3 and tok[1] == "{" and tok[-1] == "}" else tok[1:]
+                target_shift = round(font_px * 0.24, 2) if is_sub else round(-font_px * 0.28, 2)
+                delta = target_shift - current_shift
+                current_shift = target_shift
+                spans.append(
+                    f'<tspan font-size="{sub_px:.2f}" font-style="normal" dy="{delta:.2f}">'
+                    f"{escape(inner)}</tspan>"
+                )
+            else:
+                if abs(current_shift) > 1e-6:
+                    delta = -current_shift
+                    current_shift = 0.0
+                    spans.append(f'<tspan dy="{delta:.2f}">{escape(tok)}</tspan>')
+                else:
+                    spans.append(escape(tok))
+
+        self.add(
+            f'<text x="{x:.2f}" y="{y:.2f}" text-anchor="{escape(anchor)}" '
+            f'font-family="{escape(fam)}" font-size="{font_px:.2f}" '
+            f'font-weight="{weight}"{style_attr} fill="{escape(fill_hex)}"{halo_attr}>'
+            f'{"".join(spans)}</text>',
+            layer=layer,
+        )
+
+    # ------------------------------------------------------------------
+    # Serialization
+    # ------------------------------------------------------------------
+    def to_svg(self) -> str:
+        """Serialize the 5-layer diagram to a standalone UTF-8 SVG document."""
+        lines: List[str] = [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            (
+                f'<svg xmlns="http://www.w3.org/2000/svg" '
+                f'xmlns:xlink="http://www.w3.org/1999/xlink" '
+                f'width="{self.width_pt:.2f}pt" height="{self.height_pt:.2f}pt" '
+                f'viewBox="0 0 {self.w:.1f} {self.h:.1f}">'
+            ),
+            "  <defs>",
+        ]
+        for d in self.defs:
+            lines.append(f"    {d}")
+        lines.append("  </defs>")
+
+        for layer_name in _LAYER_ORDER:
+            items = self.layers[layer_name]
+            if not items:
+                lines.append(f'  <g id="layer-{layer_name}"/>')
+            else:
+                lines.append(f'  <g id="layer-{layer_name}">')
+                for frag in items:
+                    lines.append(f"    {frag}")
+                lines.append("  </g>")
+
+        lines.append("</svg>")
+        return "\n".join(lines) + "\n"
+
+    def save(self, path: Union[str, Path]) -> Path:
+        """Write the serialized SVG document to ``path`` and return its Path."""
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(self.to_svg(), encoding="utf-8")
+        return out_path
+
+
+__all__ = ["ArchCanvas"]

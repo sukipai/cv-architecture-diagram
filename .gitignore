@@ -1,0 +1,13 @@
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.DS_Store
+*.tmp
+*.bak
+
+# Public-repo copyright hygiene: exclude third-party harvested paper figures (~34 MB).
+# (If you are pushing to a PRIVATE personal/lab backup repo and want to include them,
+# simply comment out or delete the two lines below.)
+references/examples/papers/*
+!references/examples/papers/.gitkeep

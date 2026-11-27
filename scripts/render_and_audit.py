@@ -1,0 +1,548 @@
+#!/usr/bin/env python3
+"""Multi-venue exact-width SVG -> PDF + 300-DPI PNG renderer & static auditor.
+
+Uses Python 3.9+ stdlib only plus Headless Google Chrome / Chromium, Poppler
+(`pdfinfo`, `pdftoppm`), and `themes.get_width_pt`.
+
+Usage:
+    python3 render_and_audit.py fig.svg --venue cvpr --layout double --strict
+    python3 render_and_audit.py fig.svg --venue icml --layout single --dpi 300
+    python3 render_and_audit.py fig.svg --width-pt 396 --out-pdf fig.pdf --out-png fig.png
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import math
+import mimetypes
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Any
+
+# Ensure sibling scripts (themes.py) are importable when invoked as CLI script.
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+try:
+    from .themes import THEMES, VENUE_LAYOUTS, get_width_pt
+except ImportError:
+    from themes import THEMES, VENUE_LAYOUTS, get_width_pt
+
+CHROME_CANDIDATES = [
+    os.environ.get("CHROME_PATH", ""),
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    shutil.which("google-chrome") or "",
+    shutil.which("chromium") or "",
+    shutil.which("chromium-browser") or "",
+    shutil.which("chrome") or "",
+]
+
+_IGNORED_CONTAINERS = frozenset({"defs", "clipPath", "mask", "pattern", "marker", "symbol", "metadata"})
+_BLACK_STROKES = frozenset({"#000", "#000000", "black", "rgb(0,0,0)", "rgb(0, 0, 0)"})
+_TRANSFORM_RE = re.compile(r"([a-zA-Z]+)\s*\(([^)]*)\)")
+
+
+def find_chrome() -> str:
+    for candidate in CHROME_CANDIDATES:
+        if candidate and Path(candidate).is_file():
+            return candidate
+    raise FileNotFoundError(
+        "No Chrome/Chromium executable found. Set CHROME_PATH or install Google Chrome."
+    )
+
+
+def _parse_num(raw: str | None) -> float | None:
+    if raw is None:
+        return None
+    m = re.match(r"^\s*([+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))", str(raw))
+    return float(m.group(1)) if m else None
+
+
+def _style_dict(elem: ET.Element) -> dict[str, str]:
+    style = elem.attrib.get("style", "")
+    out: dict[str, str] = {}
+    for item in style.split(";"):
+        if ":" in item:
+            k, v = item.split(":", 1)
+            out[k.strip().lower()] = v.strip()
+    return out
+
+
+def _get_attr(elem: ET.Element, name: str, styles: dict[str, str] | None = None) -> str:
+    val = elem.attrib.get(name)
+    if val is not None and val != "":
+        return val
+    st = styles if styles is not None else _style_dict(elem)
+    return st.get(name.lower(), "")
+
+
+def parse_viewbox(svg_root: ET.Element) -> tuple[float, float, float, float]:
+    vb = svg_root.attrib.get("viewBox")
+    if vb:
+        parts = [float(p) for p in re.split(r"[\s,]+", vb.strip()) if p]
+        if len(parts) == 4 and parts[2] > 0 and parts[3] > 0:
+            return parts[0], parts[1], parts[2], parts[3]
+    w = _parse_num(svg_root.attrib.get("width"))
+    h = _parse_num(svg_root.attrib.get("height"))
+    if w and h and w > 0 and h > 0:
+        return 0.0, 0.0, w, h
+    raise ValueError("SVG must define a valid viewBox='minX minY width height'.")
+
+
+def inline_local_images(svg_text: str, svg_dir: Path) -> str:
+    """Inline relative local <image href=...> files as data URIs for portability."""
+    pattern = re.compile(r"""((?:xlink:)?href\s*=\s*["'])([^"']+)(["'])""")
+
+    def repl(match: re.Match[str]) -> str:
+        prefix, href, suffix = match.groups()
+        if href.startswith(("data:", "http://", "https://", "#")):
+            return match.group(0)
+        img_path = Path(href) if Path(href).is_absolute() else (svg_dir / href)
+        if not img_path.is_file():
+            return match.group(0)
+        mime, _ = mimetypes.guess_type(str(img_path))
+        mime = mime or "image/png"
+        b64 = base64.b64encode(img_path.read_bytes()).decode("ascii")
+        return f"{prefix}data:{mime};base64,{b64}{suffix}"
+
+    return pattern.sub(repl, svg_text)
+
+
+_IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+
+
+def _mat_mul(
+    m1: tuple[float, float, float, float, float, float],
+    m2: tuple[float, float, float, float, float, float],
+) -> tuple[float, float, float, float, float, float]:
+    a1, b1, c1, d1, e1, f1 = m1
+    a2, b2, c2, d2, e2, f2 = m2
+    return (
+        a1 * a2 + c1 * b2,
+        b1 * a2 + d1 * b2,
+        a1 * c2 + c1 * d2,
+        b1 * c2 + d1 * d2,
+        a1 * e2 + c1 * f2 + e1,
+        b1 * e2 + d1 * f2 + f1,
+    )
+
+
+def _apply_mat(
+    m: tuple[float, float, float, float, float, float], x: float, y: float
+) -> tuple[float, float]:
+    a, b, c, d, e, f = m
+    return (a * x + c * y + e, b * x + d * y + f)
+
+
+def _parse_transform(raw: str) -> tuple[float, float, float, float, float, float]:
+    mat = _IDENTITY
+    if not raw:
+        return mat
+    for fn, args_str in _TRANSFORM_RE.findall(raw):
+        nums = [float(v) for v in re.split(r"[\s,]+", args_str.strip()) if v]
+        fn_l = fn.lower()
+        if fn_l == "translate" and nums:
+            tx = nums[0]
+            ty = nums[1] if len(nums) > 1 else 0.0
+            mat = _mat_mul(mat, (1.0, 0.0, 0.0, 1.0, tx, ty))
+        elif fn_l == "scale" and nums:
+            sx = nums[0]
+            sy = nums[1] if len(nums) > 1 else sx
+            mat = _mat_mul(mat, (sx, 0.0, 0.0, sy, 0.0, 0.0))
+        elif fn_l == "rotate" and nums:
+            rad = math.radians(nums[0])
+            co, si = math.cos(rad), math.sin(rad)
+            rot = (co, si, -si, co, 0.0, 0.0)
+            if len(nums) >= 3:
+                cx, cy = nums[1], nums[2]
+                mat = _mat_mul(mat, (1.0, 0.0, 0.0, 1.0, cx, cy))
+                mat = _mat_mul(mat, rot)
+                mat = _mat_mul(mat, (1.0, 0.0, 0.0, 1.0, -cx, -cy))
+            else:
+                mat = _mat_mul(mat, rot)
+        elif fn_l == "matrix" and len(nums) == 6:
+            mat = _mat_mul(mat, (nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]))
+    return mat
+
+
+def _scale_factors(m: tuple[float, float, float, float, float, float]) -> tuple[float, float]:
+    a, b, c, d, _, _ = m
+    return (math.hypot(a, b), math.hypot(c, d))
+
+
+def audit_svg(
+    svg_root: ET.Element,
+    width_pt: float,
+    min_font_floor_pt: float = 6.0,
+    bounds_tolerance: float = 2.0,
+) -> dict[str, Any]:
+    """Run static print & aesthetic checks on an SVG tree."""
+    min_x, min_y, vb_w, vb_h = parse_viewbox(svg_root)
+    pt_per_unit = width_pt / vb_w
+    height_pt = vb_h * pt_per_unit
+
+    font_pts: list[float] = []
+    tiny_texts: list[tuple[str, float]] = []
+    heavy_black_cards: list[str] = []
+    out_of_bounds: list[str] = []
+
+    max_x = min_x + vb_w
+    max_y = min_y + vb_h
+
+    def _check_bbox(tag: str, pts: list[tuple[float, float]], desc: str) -> None:
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        bx0, bx1 = min(xs), max(xs)
+        by0, by1 = min(ys), max(ys)
+        if (
+            bx0 < min_x - bounds_tolerance
+            or bx1 > max_x + bounds_tolerance
+            or by0 < min_y - bounds_tolerance
+            or by1 > max_y + bounds_tolerance
+        ):
+            out_of_bounds.append(
+                f"{tag}({desc}) bbox=[{bx0:.1f},{by0:.1f},{bx1:.1f},{by1:.1f}] outside viewBox=[{min_x:.1f},{min_y:.1f},{max_x:.1f},{max_y:.1f}]"
+            )
+
+    def _walk(
+        elem: ET.Element,
+        ctm: tuple[float, float, float, float, float, float],
+        inherited_fs: float | None,
+    ) -> None:
+        tag = elem.tag.split("}")[-1]
+        if tag in _IGNORED_CONTAINERS:
+            return
+
+        local_t = _parse_transform(elem.attrib.get("transform", ""))
+        cur_ctm = _mat_mul(ctm, local_t) if local_t != _IDENTITY else ctm
+        sx, sy = _scale_factors(cur_ctm)
+        styles = _style_dict(elem)
+
+        fs_raw = _get_attr(elem, "font-size", styles)
+        fs_val = _parse_num(fs_raw)
+        cur_fs = fs_val if fs_val is not None else inherited_fs
+
+        if tag in ("text", "tspan"):
+            if fs_val is not None:
+                pt = fs_val * sy * pt_per_unit
+                font_pts.append(pt)
+                txt = "".join(elem.itertext()).strip().replace("\n", " ")[:40]
+                if pt < min_font_floor_pt and txt:
+                    tiny_texts.append((txt, round(pt, 2)))
+            if tag == "text":
+                tx = _parse_num(elem.attrib.get("x"))
+                ty = _parse_num(elem.attrib.get("y"))
+                txt = "".join(elem.itertext()).strip().replace("\n", " ")[:24]
+                if tx is not None and ty is not None and txt:
+                    px, py = _apply_mat(cur_ctm, tx, ty)
+                    if (
+                        px < min_x - bounds_tolerance
+                        or px > max_x + bounds_tolerance
+                        or py < min_y - bounds_tolerance
+                        or py > max_y + bounds_tolerance
+                    ):
+                        out_of_bounds.append(
+                            f"text({txt!r}) anchor=({px:.1f},{py:.1f}) outside viewBox"
+                        )
+
+        elif tag == "rect":
+            rx0 = _parse_num(elem.attrib.get("x")) or 0.0
+            ry0 = _parse_num(elem.attrib.get("y")) or 0.0
+            rw = _parse_num(elem.attrib.get("width")) or 0.0
+            rh = _parse_num(elem.attrib.get("height")) or 0.0
+
+            stroke = _get_attr(elem, "stroke", styles).strip().lower()
+            sw = _parse_num(_get_attr(elem, "stroke-width", styles)) or 0.0
+            dash = _get_attr(elem, "stroke-dasharray", styles).strip().lower()
+            fill = _get_attr(elem, "fill", styles).strip().lower()
+            has_dash = bool(dash) and dash != "none"
+
+            if (
+                rw * sx * pt_per_unit >= 35.0
+                and rh * sy * pt_per_unit >= 18.0
+                and fill not in ("", "none", "transparent")
+                and stroke in _BLACK_STROKES
+                and sw * ((sx + sy) / 2.0) * pt_per_unit >= 0.9
+                and not has_dash
+            ):
+                heavy_black_cards.append(
+                    f"rect({rw:.0f}x{rh:.0f}, fill={fill}, stroke={stroke}, sw={sw})"
+                )
+
+            if rw > 0 and rh > 0:
+                corners = [
+                    _apply_mat(cur_ctm, rx0, ry0),
+                    _apply_mat(cur_ctm, rx0 + rw, ry0),
+                    _apply_mat(cur_ctm, rx0 + rw, ry0 + rh),
+                    _apply_mat(cur_ctm, rx0, ry0 + rh),
+                ]
+                _check_bbox("rect", corners, f"{rx0:.0f},{ry0:.0f},{rw:.0f}x{rh:.0f}")
+
+        elif tag == "circle":
+            cx = _parse_num(elem.attrib.get("cx"))
+            cy = _parse_num(elem.attrib.get("cy"))
+            r = _parse_num(elem.attrib.get("r"))
+            if cx is not None and cy is not None and r is not None and r > 0:
+                corners = [
+                    _apply_mat(cur_ctm, cx - r, cy - r),
+                    _apply_mat(cur_ctm, cx + r, cy - r),
+                    _apply_mat(cur_ctm, cx + r, cy + r),
+                    _apply_mat(cur_ctm, cx - r, cy + r),
+                ]
+                _check_bbox("circle", corners, f"cx={cx:.0f},cy={cy:.0f},r={r:.1f}")
+
+        elif tag == "ellipse":
+            cx = _parse_num(elem.attrib.get("cx"))
+            cy = _parse_num(elem.attrib.get("cy"))
+            erx = _parse_num(elem.attrib.get("rx"))
+            ery = _parse_num(elem.attrib.get("ry"))
+            if cx is not None and cy is not None and erx and ery:
+                corners = [
+                    _apply_mat(cur_ctm, cx - erx, cy - ery),
+                    _apply_mat(cur_ctm, cx + erx, cy - ery),
+                    _apply_mat(cur_ctm, cx + erx, cy + ery),
+                    _apply_mat(cur_ctm, cx - erx, cy + ery),
+                ]
+                _check_bbox("ellipse", corners, f"cx={cx:.0f},cy={cy:.0f}")
+
+        for child in elem:
+            _walk(child, cur_ctm, cur_fs)
+
+    _walk(svg_root, _IDENTITY, None)
+
+    warnings: list[str] = []
+    if tiny_texts:
+        warnings.append(f"{len(tiny_texts)} text node(s) below {min_font_floor_pt:.1f}pt")
+    if heavy_black_cards:
+        warnings.append(f"{len(heavy_black_cards)} heavy solid-black card(s)")
+    if out_of_bounds:
+        warnings.append(f"{len(out_of_bounds)} out-of-bounds element(s)")
+
+    return {
+        "viewBox": (vb_w, vb_h),
+        "viewBox_full": (min_x, min_y, vb_w, vb_h),
+        "width_pt": round(width_pt, 2),
+        "height_pt": round(height_pt, 2),
+        "width_in": round(width_pt / 72.0, 3),
+        "height_in": round(height_pt / 72.0, 3),
+        "pt_per_unit": round(pt_per_unit, 4),
+        "font_count": len(font_pts),
+        "min_font_pt": round(min(font_pts), 2) if font_pts else None,
+        "median_font_pt": round(statistics.median(font_pts), 2) if font_pts else None,
+        "max_font_pt": round(max(font_pts), 2) if font_pts else None,
+        "tiny_texts": tiny_texts[:15],
+        "heavy_black_cards": heavy_black_cards[:10],
+        "out_of_bounds": out_of_bounds[:15],
+        "warnings": warnings,
+        "passed": len(warnings) == 0,
+    }
+
+
+def render_pdf_and_png(
+    svg_path: Path,
+    out_pdf: Path,
+    out_png: Path | None,
+    width_pt: float,
+    dpi: int = 300,
+    embed_images: bool = True,
+) -> dict[str, Any]:
+    """Render an SVG to exact-width vector PDF via Headless Chrome and rasterize PNG via pdftoppm."""
+    raw_svg = svg_path.read_text(encoding="utf-8")
+    if embed_images:
+        raw_svg = inline_local_images(raw_svg, svg_path.parent)
+
+    svg_root = ET.fromstring(raw_svg)
+    report = audit_svg(svg_root, width_pt)
+    height_pt = report["height_pt"]
+
+    svg_clean = re.sub(r"<\?xml[^>]*\?>", "", raw_svg).strip()
+    html_doc = f"""<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@page {{ size: {width_pt:.3f}pt {height_pt:.3f}pt; margin: 0; }}
+html, body {{
+  margin: 0; padding: 0;
+  width: {width_pt:.3f}pt; height: {height_pt:.3f}pt;
+  overflow: hidden; background: transparent;
+}}
+svg {{
+  display: block;
+  width: {width_pt:.3f}pt; height: {height_pt:.3f}pt;
+}}
+</style>
+</head>
+<body>
+{svg_clean}
+</body>
+</html>
+"""
+
+    chrome = find_chrome()
+    out_pdf.parent.mkdir(parents=True, exist_ok=True)
+    if out_png is not None:
+        out_png.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="cv_arch_render_") as tmp:
+        tmp_dir = Path(tmp)
+        udd = tmp_dir / "chrome_profile"
+        udd.mkdir()
+        html_path = tmp_dir / "figure.html"
+        html_path.write_text(html_doc, encoding="utf-8")
+
+        env = dict(os.environ, HOME=str(tmp_dir), TMPDIR=str(tmp_dir))
+        cmd = [
+            chrome,
+            "--headless=new",
+            "--no-sandbox",
+            "--disable-gpu",
+            "--disable-crash-reporter",
+            "--allow-file-access-from-files",
+            f"--user-data-dir={udd}",
+            "--no-pdf-header-footer",
+            f"--print-to-pdf={out_pdf.resolve()}",
+            html_path.as_uri(),
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60)
+        if res.returncode != 0 or not out_pdf.is_file():
+            raise RuntimeError(f"Chrome PDF export failed (rc={res.returncode}): {res.stderr[-500:]}")
+
+    pdfinfo = shutil.which("pdfinfo")
+    if pdfinfo:
+        info = subprocess.run([pdfinfo, str(out_pdf)], capture_output=True, text=True, timeout=30)
+        if info.returncode == 0:
+            m_pages = re.search(r"Pages:\s+(\d+)", info.stdout)
+            m_size = re.search(r"Page size:\s+([0-9.]+)\s+x\s+([0-9.]+)\s+pts", info.stdout)
+            if m_pages:
+                pages = int(m_pages.group(1))
+                report["pdf_pages"] = pages
+                if pages != 1:
+                    report["warnings"].append(f"PDF has {pages} pages (expected 1)")
+            if m_size:
+                pw, ph = float(m_size.group(1)), float(m_size.group(2))
+                report["pdf_page_pt"] = (pw, ph)
+                if abs(pw - width_pt) > 1.5 or abs(ph - height_pt) > 1.5:
+                    report["warnings"].append(
+                        f"PDF page size ({pw:.2f}x{ph:.2f} pt) differs from target ({width_pt:.2f}x{height_pt:.2f} pt)"
+                    )
+
+    report["passed"] = len(report["warnings"]) == 0
+
+    if out_png is not None:
+        pdftoppm = shutil.which("pdftoppm")
+        if not pdftoppm:
+            raise FileNotFoundError("pdftoppm not found; install poppler or pass --no-png.")
+        stem = out_png.with_suffix("")
+        r_png = subprocess.run(
+            [pdftoppm, "-png", "-r", str(dpi), "-singlefile", str(out_pdf), str(stem)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if r_png.returncode != 0 or not out_png.is_file():
+            raise RuntimeError(f"pdftoppm failed (rc={r_png.returncode}): {r_png.stderr}")
+
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    valid_venues = tuple(sorted(VENUE_LAYOUTS.keys()))
+    valid_layouts = tuple(sorted({ly for layouts in VENUE_LAYOUTS.values() for ly in layouts.keys()}))
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("svg", type=Path, help="Input SVG file path")
+    ap.add_argument(
+        "--venue",
+        choices=valid_venues,
+        default="cvpr",
+        help=f"Target conference/journal venue ({', '.join(valid_venues)}; default: cvpr)",
+    )
+    ap.add_argument(
+        "--layout",
+        choices=valid_layouts,
+        default=None,
+        help="Column/page layout (default: venue default)",
+    )
+    ap.add_argument("--width-pt", type=float, default=None, help="Override print width in pt")
+    ap.add_argument("--out-pdf", type=Path, default=None, help="Output vector PDF path")
+    ap.add_argument("--out-png", type=Path, default=None, help="Output inspection PNG path")
+    ap.add_argument("--no-png", action="store_true", help="Skip PNG rasterization")
+    ap.add_argument("--audit-only", action="store_true", help="Run static SVG audit only (no Chrome render)")
+    ap.add_argument("--dpi", type=int, default=300, help="Inspection PNG DPI (default: 300)")
+    ap.add_argument("--strict", action="store_true", help="Exit with code 1 if any audit warning occurs")
+    ap.add_argument(
+        "--no-embed-images",
+        action="store_true",
+        help="Do not inline local <image href=...> files as data URIs",
+    )
+    args = ap.parse_args(argv)
+
+    width_pt = args.width_pt if args.width_pt is not None else get_width_pt(args.venue, args.layout)
+
+    if args.audit_only:
+        svg_root = ET.fromstring(args.svg.read_text(encoding="utf-8"))
+        report = audit_svg(svg_root, width_pt)
+        out_pdf = None
+        out_png = None
+    else:
+        out_pdf = args.out_pdf or args.svg.with_suffix(".pdf")
+        out_png = None if args.no_png else (args.out_png or args.svg.with_suffix(".png"))
+        report = render_pdf_and_png(
+            args.svg,
+            out_pdf,
+            out_png,
+            width_pt,
+            dpi=args.dpi,
+            embed_images=not args.no_embed_images,
+        )
+
+    if out_pdf:
+        print(
+            f"PDF : {out_pdf} ({report['width_pt']} x {report['height_pt']} pt / "
+            f"{report['width_in']} x {report['height_in']} in)"
+        )
+    if out_png:
+        print(f"PNG : {out_png} ({args.dpi} DPI from PDF)")
+    if report.get("pdf_pages") is not None:
+        pg_size = report.get("pdf_page_pt")
+        sz_str = f" ({pg_size[0]:.2f} x {pg_size[1]:.2f} pt)" if pg_size else ""
+        print(f"Info: Pages={report['pdf_pages']}{sz_str}")
+    if report["font_count"]:
+        print(
+            f"Text: {report['font_count']} nodes | "
+            f"min={report['min_font_pt']}pt, median={report['median_font_pt']}pt, max={report['max_font_pt']}pt"
+        )
+    if report["tiny_texts"]:
+        print("[WARN] Texts smaller than 6.0pt at target print width:")
+        for txt, pt in report["tiny_texts"]:
+            print(f"       - {pt}pt: {txt!r}")
+    if report["heavy_black_cards"]:
+        print("[WARN] Heavy solid black borders on large filled cards:")
+        for card in report["heavy_black_cards"]:
+            print(f"       - {card}")
+    if report["out_of_bounds"]:
+        print("[WARN] Elements extending outside SVG viewBox:")
+        for oob in report["out_of_bounds"]:
+            print(f"       - {oob}")
+    for w in report["warnings"]:
+        if w.startswith("PDF "):
+            print(f"[WARN] {w}")
+
+    if args.strict and not report["passed"]:
+        print("[FAIL] Strict audit failed.")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
