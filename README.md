@@ -1,101 +1,119 @@
-# `cv-architecture-diagram`
+# cv-architecture-diagram
 
-An Agent Skill (compatible with **Antigravity**, **Claude Code**, **Codex**, and any `SKILL.md`-compatible agent) for authoring publication-grade, modern **computer vision neural network architecture diagrams** across **8 top-tier AI/CV conferences and journals**.
+English · [简体中文](./README_CN.md)
 
-面向计算机视觉顶会与顶刊（**CVPR / ICCV / ECCV / NeurIPS / ICML / ICLR / IEEE TPAMI / IEEE TGRS**）的现代网络框架图绘制 Skill，重点深耕 **Pansharpening（全色锐化）、IVF/多模态图像融合、超分与图像恢复（SR/Restoration）、MTF 物理深度展开** 及通用 2D CV 主干网络。
+An Agent Skill (for **Antigravity**, **Claude Code**, **Codex**, and any `SKILL.md`-compatible coding agent) for creating publication-grade **computer vision neural network architecture diagrams** at exact LaTeX print width across **8 top-tier AI/CV conferences and IEEE journals**.
+
+Built specifically for **pansharpening**, **infrared/visible & multimodal image fusion (IVF/MIF)**, **super-resolution & image restoration**, **MTF physical deep unfolding**, and modern 2D vision backbones (CNN, Transformer, Mamba, Diffusion).
 
 ---
 
-## Visual Primitive Catalogs / 矢量原语与图标图鉴
+## Why This Skill?
 
-Zero external SVG/icon dependencies and zero third-party `pip` packages — pure Python 3.9+ stdlib SVG generation paired with Headless Chrome exact-width vector PDF export and Poppler 300-DPI PNG inspection.
+LLM-generated architecture diagrams typically look like Tailwind or Figma SaaS dashboards—nested dashed boxes, loud rainbow connectors, circular Lucide icons, and synthetic cartoon placeholders. `cv-architecture-diagram` enforces hand-crafted Illustrator/PowerPoint academic standards from end to end:
 
-### 30 Pure-SVG CV Micro-Icons (`scripts/icons.py`)
-![CV Architecture Micro-Icon Library](./references/examples/specimen_icons.png)
+- **Exact LaTeX Print Geometry (`2 SVG units = 1 pt`)**: Renders native single-page vector PDFs matched to each venue's exact column width (`pdfinfo`-verified), with zero scaling distortion when included in LaTeX.
+- **Structure-First Workflow**: Anchors every figure to **one primary real-paper layout skeleton** from the curated 84-figure craft guide ([`PAPERS_GALLERY.md`](./references/examples/PAPERS_GALLERY.md), including 44 pansharpening/HSI-MSI figures)—locking whitespace, vertical pill rhythm, and container depth before applying color.
+- **Hand-Crafted Academic Defaults**: Pure-white canvas, at most 1 level of dashed container nesting (`stage_group(fill="none")` + inline crimson `×N`), 95% dark charcoal ink (`#1F2328`) with fine arrows (`1.25px`, `junction_dot`, `⊖`), serif titles/math (`STIXGeneral`) with Greek subscripts (`Φ_θ`), real/physically-derived image inputs first, and flat-swatch legends.
+- **Strict Print & De-AI Audit Gate (`--strict --de-ai`)**: Automatically checks readable print font floors (`>= 6.0 pt`), zero heavy `#000` card borders, zero `viewBox` overflow, dashed nesting depth `<= 1`, `<= 2` chromatic text/arrow hues, `<= 3` circular badge icons, and zero synthetic vector image proxies.
+- **Zero Python Dependencies**: Built on Python 3.9+ standard library only—no `pip install`, no external SVG icon packs.
 
-### 14 CV 3D Tensor, Frequency, MTF & Silhouette Primitives (`scripts/tensors.py` & `scripts/canvas.py`)
+---
+
+## Supported Venues
+
+| Venue | Layouts & Exact Print Widths | Visual Style |
+| :--- | :--- | :--- |
+| **CVPR** | `double` `495.0 pt` · `single` `236.25 pt` | Soft borderless Morandi pastels, pure-white canvas |
+| **ICCV** | `double` `495.0 pt` · `single` `236.25 pt` | Tone-on-tone tinted borders, clean multi-stream flow |
+| **ECCV** | `full` `345.8 pt` · `half` `168.0 pt` | Compact LNCS single-column vertical capsules |
+| **NeurIPS** | `full` `396.0 pt` · `half` `190.8 pt` | Neutral editorial cards with 1–2 muted hero accents |
+| **ICML** | `double` `486.0 pt` · `single` `234.0 pt` | Cool-slate scientific palette with Okabe-Ito accents |
+| **ICLR** | `full` `396.0 pt` · `half` `190.8 pt` | Airy pale cards and crisp sequence/token diagrams |
+| **IEEE TPAMI** | `double` `515.5 pt` · `single` `252.0 pt` | Ultra-pale / white cards with refined colored strokes |
+| **IEEE TGRS** | `double` `515.5 pt` · `single` `252.0 pt` | Remote-sensing spatial-spectral pastel hierarchy |
+
+---
+
+## Built-in Vector Primitives
+
+### 14 CV 3D Tensor, Frequency, MTF & Silhouette Primitives
+
+`scripts/tensors.py` and `scripts/canvas.py` provide anchor-based primitives (`cuboid_3d`, `grid_cube_3d`, `feature_stack`, `unet_pyramid`, `freq_spectrum_card`, `blur_kernel_card`, `channel_weights`, `patch_grid`, `masked_grid`, `token_strip`, `isometric_grid`, `attention_matrix`, `noise_map`, `image_card`, `zoom_callout`, `trapezoid_box`, `bowtie_box`, `panel_box`, `junction_dot`, and semantic connectors).
+
 ![CV 3D Tensor, Domain & Silhouette Primitives](./references/examples/specimen_tensors.png)
 
----
+### 30 On-Demand Pure-SVG Micro-Icons
 
-## Key Features / 核心特性
+`scripts/icons.py` includes 30 self-contained 24×24 vector micro-icons (`outline` preferred; `badge` opt-in). Use sparingly—primarily borderless `snowflake`/`flame` or `lock`/`unlock` indicators when distinguishing frozen vs. trainable branches.
 
-- **8 Exact Physical-Width Venue Presets (`2 SVG units = 1 print pt`)** — exports native LaTeX-width vector PDFs with zero scaling distortion and modern rounded academic styling (`rx = 4.5–6.0`, zero heavy `#000` system-box borders):
-
-  | Venue | Layouts & Exact Print Widths (`pt`) | Aesthetic Archetype |
-  | :--- | :--- | :--- |
-  | **`cvpr`** | `double` `495.0 pt` / `single` `236.25 pt` | Borderless Morandi soft pastels + dashed stage groups |
-  | **`iccv`** | `double` `495.0 pt` / `single` `236.25 pt` | Crisp tone-on-tone tinted borders + vibrant multi-stream |
-  | **`eccv`** | `full` `345.8 pt` / `half` `168.0 pt` | Compact LNCS single-column vertical capsules |
-  | **`neurips`** | `full` `396.0 pt` / `half` `190.8 pt` | Airy neutral cards + 1–2 bold hero accents |
-  | **`icml`** | `double` `486.0 pt` / `single` `234.0 pt` | Modern cool-slate scientific + Okabe-Ito accents |
-  | **`iclr`** | `full` `396.0 pt` / `half` `190.8 pt` | Airy translucent cards + colorful token sequences |
-  | **`tpami`** | `double` `515.5 pt` / `single` `252.0 pt` | Crisp white/pale cards + refined colored strokes |
-  | **`tgrs`** | `double` `515.5 pt` / `single` `252.0 pt` | Remote-sensing spatial/spectral pastel hierarchy |
-
-- **30 Handcrafted 24×24 Pure-SVG Micro-Icons (`badge` & `outline`)**: `snowflake` (frozen), `flame` (trainable), `lock`, `unlock`, `spectrum`, `infrared`, `fft`, `wavelet`, `highpass`, `blur_kernel`, `patch_grid`, `noise`, `conv`, `gate`, `loop`, `loss`, etc.
-- **14 Low-Level CV & 3D Tensor Primitives + Academic Silhouettes**: `cuboid_3d`, `grid_cube_3d` (Rubik partitioned tensor), `feature_stack`, `unet_pyramid`, `freq_spectrum_card` (`fft`/`wavelet`/`highpass`), `blur_kernel_card` (`mtf`/`gaussian`/`pixel_shuffle`), `channel_weights`, `patch_grid`, `masked_grid`, `token_strip`, `isometric_grid`, `attention_matrix`, `noise_map`, `image_card` (Base64 real samples or scientific proxies), `zoom_callout`, plus `trapezoid_box`, `bowtie_box`, `white_card`, `opacity` hierarchy, and semantic arrows (`flow`, `skip_thick`, `gradient`, `init`).
-- **Hand-Crafted Illustrator Restraint & De-AI Auditor (`--strict --de-ai`)**: Defaults to pure-white canvas (`stage_group(fill="none")` + inline crimson `×N`), fine arrows (`1.25px`, `7.2` head, `junction_dot`, `op_node("-")`), `panel_box` for nested sub-arrows, flat-swatch `legend_bar`, Greek subscripts (`Φ_θ`), and real-image-first guidance. `--strict --de-ai` verifies `min_font >= 6.0 pt`, zero `#000` heavy cards, zero `viewBox` overflow, dashed nesting depth `<= 1`, `<= 2` chromatic accent hues on text/arrows, `<= 3` Web badge icons, and zero vector `image_card` proxies, plus single-page exact PDF width via `pdfinfo`.
-- **Curated 84-Paper Aesthetic Guide (`references/examples/PAPERS_GALLERY.md`)**: Detailed layout, palette, and borrowable visual craft analysis across 82 landmark top-conference and top-journal papers (44 Pansharpening/HSI-MSI core + MTF unfolding, IVF, SR/Restoration, and modern CV benchmarks).
+![CV Architecture Micro-Icon Library](./references/examples/specimen_icons.png)
 
 ---
 
-## Requirements / 环境依赖
+## Quick Start
 
-- **Python 3.9+** (standard library only — zero `pip install` needed)
-- **Google Chrome / Chromium** (headless exact-size vector PDF export)
-- **Poppler** (`pdftoppm`, `pdfinfo` — e.g. `brew install poppler` on macOS or `apt install poppler-utils` on Ubuntu)
-- *(Optional)* **ImageMagick** (`magick`) for cropping figures with `scripts/fetch_arxiv_figures.py`
+### Requirements
 
----
+- **Python 3.9+** (standard library only)
+- **Google Chrome** or **Chromium** (headless exact-width vector PDF export)
+- **Poppler** (`pdftoppm`, `pdfinfo` — e.g., `brew install poppler` on macOS or `apt install poppler-utils` on Ubuntu)
+- **ImageMagick** (`magick`, optional — for deriving aligned `PAN`/`LRMS`/`LMS`/`HRMS` crops or cropping PDF figures)
 
-## Installation / 安装方式
+### Installation
 
-### Antigravity (Global Skill)
+Choose the directory matching your coding agent:
+
 ```bash
-git clone https://github.com/<your-username>/cv-architecture-diagram.git \
+# Antigravity
+git clone https://github.com/sukipai/cv-architecture-diagram.git \
   ~/.gemini/config/skills/cv-architecture-diagram
-```
 
-### Claude Code / Codex
-```bash
 # Claude Code
-git clone https://github.com/<your-username>/cv-architecture-diagram.git \
+git clone https://github.com/sukipai/cv-architecture-diagram.git \
   ~/.claude/skills/cv-architecture-diagram
 
 # Codex
-git clone https://github.com/<your-username>/cv-architecture-diagram.git \
+git clone https://github.com/sukipai/cv-architecture-diagram.git \
   ~/.agents/skills/cv-architecture-diagram
 ```
 
-### Verify Installation / 运行测试
+### Verify Installation
+
 ```bash
 python3 scripts/test_cv_arch.py -v
 ```
 
+Runs all **29** unit and end-to-end Chrome PDF rendering tests (including `--de-ai` audit checks and exact `pdfinfo` print-width verification across venues).
+
 ---
 
-## Quick Usage / 快速上手
+## Usage
 
 ### 1. Ask Your Agent Directly
-> *"Use `cv-architecture-diagram` to create an IEEE TGRS double-column Fig. 2 architecture diagram for my dual-stream pansharpening model in `models/net.py`. Anchor the visual style on `FDMamba` and `ARNet`, embed my sample crops `data/pan.png` and `data/lrms.png`, and export to `figures/fig2/`."*
 
-### 2. Render & Strict De-AI Audit Any Generated SVG
+> *"Use `cv-architecture-diagram` to draw an IEEE TGRS double-column Fig. 2 framework diagram for the dual-stream pansharpening network in `models/net.py`. Anchor the layout skeleton on `FDMamba` / `ARNet`, embed my real sample images `data/pan.png` and `data/lrms.png`, and export `.pdf`, `.svg`, and 300-DPI `.png` to `figures/fig2/`."*
+
+### 2. Render & Audit Any Generated SVG
+
 ```bash
-python3 scripts/render_and_audit.py figures/fig2.svg --venue tgrs --layout double --dpi 300 --strict --de-ai
+python3 scripts/render_and_audit.py figures/fig2.svg \
+  --venue tgrs --layout double --dpi 300 --strict --de-ai
 ```
 
-### 3. Build Your Local Real-Paper Visual Gallery (Optional)
-> **Note on Copyright:** Third-party paper architecture images (`references/examples/papers/*`) are excluded from this public repository to respect original authors' and publishers' copyrights. The full curated metadata and arXiv IDs live in [`references/examples/PAPERS_GALLERY.md`](./references/examples/PAPERS_GALLERY.md).
+### 3. Populate a Local Real-Paper Visual Gallery (Optional)
 
-You can populate your local `references/examples/papers/` gallery from your own downloaded paper PDFs or open arXiv preprints using the bundled helper:
+> **Copyright Notice:** Third-party paper figures (`references/examples/papers/*`) are intentionally excluded from this public repository to respect original authors' and publishers' copyrights. The complete curated metadata, arXiv IDs, and design breakdowns are provided in [`references/examples/PAPERS_GALLERY.md`](./references/examples/PAPERS_GALLERY.md).
+
+Use the bundled helper to extract and register reference figures locally from your own PDFs or open arXiv preprints:
+
 ```bash
-# Extract & crop from a local PDF
+# From a local PDF
 python3 scripts/fetch_arxiv_figures.py \
   --pdf /path/to/paper.pdf --pages 2 --tag my_pan_fig2 \
   --venue tgrs --paradigm "Pansharpening" --notes "Dual-stream frequency Mamba"
 
-# Or fetch directly from an open arXiv preprint
+# From an open arXiv preprint
 python3 scripts/fetch_arxiv_figures.py \
   --arxiv 2503.00467 --pages 3 --tag cvpr25_pan_arnet \
   --venue cvpr --paradigm "Pansharpening" --notes "White-card colored-stroke U-Net"
@@ -103,36 +121,37 @@ python3 scripts/fetch_arxiv_figures.py \
 
 ---
 
-## Repository Structure / 目录结构
+## Repository Structure
 
 ```text
 cv-architecture-diagram/
 ├── SKILL.md                              # Concise agent entry point (<500 words)
-├── README.md
+├── README.md                             # English documentation
+├── README_CN.md                          # Chinese documentation
 ├── LICENSE                               # MIT License
 ├── references/
-│   ├── conference-themes.md              # 8-venue print dimensions, modern palettes & typography
+│   ├── conference-themes.md              # 8-venue print dimensions, palettes & typography
 │   ├── cv-paradigms.md                   # 5 CV fusion/SR/MTF/backbone layout blueprints
 │   ├── primitives-catalog.md             # Full API reference for canvas, icons, tensors & CLI
 │   └── examples/
 │       ├── INDEX.md                      # Gallery & API catalog index
-│       ├── PAPERS_GALLERY.md             # Curated visual-craft notes for 84 landmark paper figures
-│       ├── specimen_icons.png            # Self-rendered 30-icon vector catalog
+│       ├── PAPERS_GALLERY.md             # Visual-craft breakdown of 84 landmark paper figures
 │       ├── specimen_tensors.png          # Self-rendered 14-primitive & silhouette catalog
-│       └── papers/.gitkeep               # Local folder for user-harvested reference paper figures
+│       ├── specimen_icons.png            # Self-rendered 30-icon vector catalog
+│       └── papers/.gitkeep               # Local directory for user-harvested paper figures
 └── scripts/
-    ├── themes.py                         # 8 modern conference/journal themes & exact pt widths
-    ├── icons.py                          # 30 handcrafted 24x24 pure-SVG micro-icons
-    ├── canvas.py                         # 5-layer ArchCanvas, silhouettes & semantic arrows
+    ├── themes.py                         # 8 academic venue themes & exact pt widths
+    ├── canvas.py                         # 5-layer ArchCanvas, silhouettes, panel_box & connectors
     ├── tensors.py                        # 14 CV 3D tensor, frequency, MTF & zoom primitives
-    ├── render_and_audit.py               # Exact-width Chrome PDF + 300-DPI PNG + --strict audit
-    ├── build_specimens.py                # Reproducible generator for API catalog specimens
-    ├── fetch_arxiv_figures.py            # Local PDF / arXiv figure extractor & INDEX registrar
-    └── test_*.py                         # Unit + end-to-end Chrome PDF render test suite (23 tests)
+    ├── icons.py                          # 30 pure-SVG 24×24 micro-icons (on-demand)
+    ├── render_and_audit.py               # Chrome headless PDF + 300-DPI PNG + --strict --de-ai gate
+    ├── build_specimens.py                # Reproducible builder for API catalog specimens
+    ├── fetch_arxiv_figures.py            # Local PDF / arXiv figure extractor & registrar
+    └── test_*.py                         # 29 unit & end-to-end Chrome PDF render tests
 ```
 
 ---
 
 ## License
 
-Code, documentation, SVG icons, tensor primitives, and self-rendered API catalog specimens (`specimen_icons.png`, `specimen_tensors.png`) are released under the [MIT License](./LICENSE).
+All code, documentation, pure-SVG icons, tensor primitives, and self-rendered API catalog specimens (`specimen_tensors.png`, `specimen_icons.png`) are released under the [MIT License](./LICENSE).
