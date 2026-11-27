@@ -239,6 +239,88 @@ class TestRenderAuditAndFetch(unittest.TestCase):
                 0,
             )
 
+    def test_de_ai_audit_checks_and_cli_flag(self):
+        from canvas import ArchCanvas
+        from icons import render_icon
+        from render_and_audit import audit_svg, main as audit_main
+        import tensors as T
+
+        # 1. Nested dashed containers (depth=2) vs side-by-side single-level dashed containers
+        c_nested = ArchCanvas(venue="cvpr", layout="double", height_pt=140)
+        c_nested.stage_group(20, 20, 400, 180, title="Outer")
+        c_nested.stage_group(40, 55, 360, 120, title="Inner")
+        rep_nested = audit_svg(ET.fromstring(c_nested.to_svg()), width_pt=c_nested.width_pt, de_ai=True)
+        self.assertEqual(rep_nested["max_dashed_depth"], 2)
+        self.assertEqual(len(rep_nested["nested_dashed_containers"]), 1)
+        self.assertFalse(rep_nested["passed"])
+
+        c_flat = ArchCanvas(venue="cvpr", layout="double", height_pt=140)
+        c_flat.stage_group(20, 20, 220, 160, title="Stage A")
+        c_flat.stage_group(260, 20, 220, 160, title="Stage B")
+        rep_flat = audit_svg(ET.fromstring(c_flat.to_svg()), width_pt=c_flat.width_pt, de_ai=True)
+        self.assertEqual(rep_flat["max_dashed_depth"], 1)
+        self.assertEqual(rep_flat["nested_dashed_containers"], [])
+        self.assertTrue(rep_flat["passed"])
+
+        # 2. >2 chromatic accent hues on text/arrows vs <=2 muted accents + charcoal ink
+        c_rainbow = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
+        c_rainbow.arrow([(30, 50), (150, 50)], color="#2563EB", label="Blue")
+        c_rainbow.arrow([(180, 50), (300, 50)], color="#DC2626", label="Red")
+        c_rainbow.arrow([(330, 50), (450, 50)], color="#16A34A", label="Green")
+        rep_rain = audit_svg(ET.fromstring(c_rainbow.to_svg()), width_pt=c_rainbow.width_pt, de_ai=True)
+        self.assertGreater(len(rep_rain["accent_colors_used"]), 2)
+        self.assertFalse(rep_rain["passed"])
+
+        c_restrained = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
+        c_restrained.arrow([(30, 50), (150, 50)], color="ink", label="Main")
+        c_restrained.arrow([(180, 50), (300, 50)], color="accent", label="Aux")
+        c_restrained.arrow([(330, 50), (450, 50)], color="accent2", label="Skip")
+        rep_rest = audit_svg(ET.fromstring(c_restrained.to_svg()), width_pt=c_restrained.width_pt, de_ai=True)
+        self.assertLessEqual(len(rep_rest["accent_colors_used"]), 2)
+        self.assertTrue(rep_rest["passed"], f"Unexpected warnings: {rep_rest['warnings']}")
+
+        # 3. >3 circular Web-UI badge icons vs <=3
+        c_badges = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
+        for i, name in enumerate(("snowflake", "flame", "fft", "wavelet")):
+            c_badges.add(render_icon(name, x=30 + i * 50, y=40, size=24, variant="badge"), layer="nodes")
+        rep_badges = audit_svg(ET.fromstring(c_badges.to_svg()), width_pt=c_badges.width_pt, de_ai=True)
+        self.assertEqual(rep_badges["web_badge_icon_count"], 4)
+        self.assertFalse(rep_badges["passed"])
+
+        c_few = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
+        for i, name in enumerate(("snowflake", "flame", "lock")):
+            c_few.add(render_icon(name, x=30 + i * 50, y=40, size=24, variant="badge"), layer="nodes")
+        rep_few = audit_svg(ET.fromstring(c_few.to_svg()), width_pt=c_few.width_pt, de_ai=True)
+        self.assertEqual(rep_few["web_badge_icon_count"], 3)
+        self.assertTrue(rep_few["passed"])
+
+        # 4. Synthetic vector image_card proxy vs real embedded image + CLI --de-ai gate
+        c_proxy = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
+        T.image_card(c_proxy, 40, 40, 60, 60, proxy="pan", caption="PAN")
+        rep_proxy = audit_svg(ET.fromstring(c_proxy.to_svg()), width_pt=c_proxy.width_pt, de_ai=True)
+        self.assertEqual(rep_proxy["vector_proxy_count"], 1)
+        self.assertFalse(rep_proxy["passed"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            img_file = tmp_dir / "real_pan.png"
+            img_file.write_bytes(base64.b64decode(_TINY_PNG_B64))
+            c_real = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
+            T.image_card(c_real, 40, 40, 60, 60, img_path=img_file, caption="PAN")
+            rep_real = audit_svg(ET.fromstring(c_real.to_svg()), width_pt=c_real.width_pt, de_ai=True)
+            self.assertEqual(rep_real["vector_proxy_count"], 0)
+            self.assertTrue(rep_real["passed"], f"Unexpected warnings: {rep_real['warnings']}")
+
+            proxy_svg = tmp_dir / "proxy.svg"
+            c_proxy.save(proxy_svg)
+            # Without --de-ai, strict checks only hard print/geometry -> passes (0)
+            self.assertEqual(audit_main([str(proxy_svg), "--venue", "cvpr", "--audit-only", "--strict"]), 0)
+            # With --de-ai, strict catches synthetic vector proxy -> fails (1)
+            self.assertEqual(
+                audit_main([str(proxy_svg), "--venue", "cvpr", "--audit-only", "--strict", "--de-ai"]),
+                1,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

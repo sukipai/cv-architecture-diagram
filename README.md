@@ -35,7 +35,7 @@ Zero external SVG/icon dependencies and zero third-party `pip` packages — pure
 
 - **30 Handcrafted 24×24 Pure-SVG Micro-Icons (`badge` & `outline`)**: `snowflake` (frozen), `flame` (trainable), `lock`, `unlock`, `spectrum`, `infrared`, `fft`, `wavelet`, `highpass`, `blur_kernel`, `patch_grid`, `noise`, `conv`, `gate`, `loop`, `loss`, etc.
 - **14 Low-Level CV & 3D Tensor Primitives + Academic Silhouettes**: `cuboid_3d`, `grid_cube_3d` (Rubik partitioned tensor), `feature_stack`, `unet_pyramid`, `freq_spectrum_card` (`fft`/`wavelet`/`highpass`), `blur_kernel_card` (`mtf`/`gaussian`/`pixel_shuffle`), `channel_weights`, `patch_grid`, `masked_grid`, `token_strip`, `isometric_grid`, `attention_matrix`, `noise_map`, `image_card` (Base64 real samples or scientific proxies), `zoom_callout`, plus `trapezoid_box`, `bowtie_box`, `white_card`, `opacity` hierarchy, and semantic arrows (`flow`, `skip_thick`, `gradient`, `init`).
-- **Automated Static & Print Audit (`--strict`)**: Verifies `min_font >= 6.0 pt` at exact target print width, flags heavy `#000` solid cards, detects `viewBox` overflow, and validates single-page PDF physical dimensions via `pdfinfo`.
+- **Hand-Crafted Illustrator Restraint & De-AI Auditor (`--strict --de-ai`)**: Defaults to pure-white canvas (`stage_group(fill="none")` + inline crimson `×N`), fine arrows (`1.25px`, `7.2` head, `junction_dot`, `op_node("-")`), `panel_box` for nested sub-arrows, flat-swatch `legend_bar`, Greek subscripts (`Φ_θ`), and real-image-first guidance. `--strict --de-ai` verifies `min_font >= 6.0 pt`, zero `#000` heavy cards, zero `viewBox` overflow, dashed nesting depth `<= 1`, `<= 2` chromatic accent hues on text/arrows, `<= 3` Web badge icons, and zero vector `image_card` proxies, plus single-page exact PDF width via `pdfinfo`.
 - **Curated 84-Paper Aesthetic Guide (`references/examples/PAPERS_GALLERY.md`)**: Detailed layout, palette, and borrowable visual craft analysis across 82 landmark top-conference and top-journal papers (44 Pansharpening/HSI-MSI core + MTF unfolding, IVF, SR/Restoration, and modern CV benchmarks).
 
 ---
@@ -80,9 +80,9 @@ python3 scripts/test_cv_arch.py -v
 ### 1. Ask Your Agent Directly
 > *"Use `cv-architecture-diagram` to create an IEEE TGRS double-column Fig. 2 architecture diagram for my dual-stream pansharpening model in `models/net.py`. Anchor the visual style on `FDMamba` and `ARNet`, embed my sample crops `data/pan.png` and `data/lrms.png`, and export to `figures/fig2/`."*
 
-### 2. Render & Audit Any Generated SVG
+### 2. Render & Strict De-AI Audit Any Generated SVG
 ```bash
-python3 scripts/render_and_audit.py figures/fig2.svg --venue tgrs --layout double --dpi 300 --strict
+python3 scripts/render_and_audit.py figures/fig2.svg --venue tgrs --layout double --dpi 300 --strict --de-ai
 ```
 
 ### 3. Build Your Local Real-Paper Visual Gallery (Optional)

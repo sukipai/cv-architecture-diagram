@@ -47,20 +47,20 @@ def build_specimen_icons() -> ArchCanvas:
     categories: List[Tuple[str, str, str, Tuple[str, ...]]] = [
         (
             "Parameter State (4)",
-            "#FFF7ED",
-            "#EA580C",
+            "#FCF3EC",
+            "#B84A2E",
             ("snowflake", "flame", "lock", "unlock"),
         ),
         (
             "Modality Inputs (6)",
-            "#EFF6FF",
-            "#2563EB",
+            "#EEF4FA",
+            "#2E5B88",
             ("image", "spectrum", "infrared", "video", "eye", "text"),
         ),
         (
             "CV & Frequency Ops (10)",
-            "#F5F3FF",
-            "#7C3AED",
+            "#F3F0FA",
+            "#6F59A8",
             (
                 "fft",
                 "wavelet",
@@ -76,8 +76,8 @@ def build_specimen_icons() -> ArchCanvas:
         ),
         (
             "Tensor Flow & Math (10)",
-            "#ECFDF5",
-            "#0D9488",
+            "#EDF6F2",
+            "#2A857C",
             (
                 "add",
                 "mul",
@@ -115,8 +115,8 @@ def build_specimen_icons() -> ArchCanvas:
     c.label(
         968,
         28,
-        "Left: badge  ·  Right: outline  ·  24×24 vector grid",
-        font_pt=7.0,
+        "Left: badge (opt-in)  ·  Right: outline (preferred)  ·  24×24 grid",
+        font_pt=6.8,
         color="muted",
         anchor="end",
     )
@@ -370,8 +370,8 @@ def build_specimen_tensors() -> ArchCanvas:
     c.label(
         343,
         r3_y + 154,
-        "Supports Base64 local paper/dataset images (img_path=...) or realistic scientific proxies",
-        font_pt=6.4,
+        "Prefer real/physically derived images via img_path=... (vector proxies are fallback only)",
+        font_pt=6.3,
         color="muted",
         anchor="middle",
     )
@@ -451,11 +451,16 @@ def build_specimen_tensors() -> ArchCanvas:
     c.arrow([tr_dec["right"], wc["left"]], style="flow")
     c.arrow([wc["right"], dim["left"]], style="flow")
 
-    # Bottom row of 3 distinct connector styles inside the silhouette card
+    # Bottom row of connector styles + junction_dot & op_node("-") inside the silhouette card
     y_arr = r4_y + 136
-    c.arrow([(416, y_arr), (546, y_arr)], style="skip_thick", label="skip_thick", label_offset=(0, -9), label_pt=6.4)
-    c.arrow([(586, y_arr), (726, y_arr)], style="gradient", label="gradient", label_offset=(0, -8), label_pt=6.4)
-    c.arrow([(766, y_arr), (936, y_arr)], style="init", label="init (dash-dot)", label_offset=(0, -8), label_pt=6.4)
+    c.arrow([(408, y_arr), (510, y_arr)], style="skip_thick", label="skip_thick", label_offset=(0, -9), label_pt=6.3)
+    c.arrow([(536, y_arr), (636, y_arr)], style="gradient", label="gradient", label_offset=(0, -8), label_pt=6.3)
+    c.arrow([(662, y_arr), (766, y_arr)], style="init", label="init", label_offset=(0, -8), label_pt=6.3)
+    # T-junction branch dot + minus operator ⊖
+    c.arrow([(792, y_arr), (898, y_arr)], style="flow", label="junction_dot & ⊖", label_offset=(22, -13), label_pt=6.2)
+    c.junction_dot(836, y_arr, r=2.6)
+    c.arrow([(836, y_arr), (836, y_arr + 20)], style="flow")
+    c.op_node(916, y_arr, "-", r=9.5)
 
     return c
 

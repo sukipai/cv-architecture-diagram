@@ -1,6 +1,6 @@
 # Multi-Conference & Journal Themes & Exact Print Geometry
 
-Every venue theme in `scripts/themes.py` locks exact physical LaTeX text/column widths at a fixed coordinate ratio of **`2 SVG units = 1 CSS/PDF pt`** (`1 in = 72 pt`, `1 cm = 28.3465 pt`) and enforces a **modern, de-AI academic aesthetic** across all **8 venues** (**CVPR, ICCV, ECCV, NeurIPS, ICML, ICLR, IEEE TPAMI, IEEE TGRS**).
+Every venue theme in `scripts/themes.py` locks exact physical LaTeX text/column widths at a fixed coordinate ratio of **`2 SVG units = 1 CSS/PDF pt`** (`1 in = 72 pt`, `1 cm = 28.3465 pt`) and enforces a **hand-crafted Illustrator/PPT academic aesthetic** across all **8 venues** (**CVPR, ICCV, ECCV, NeurIPS, ICML, ICLR, IEEE TPAMI, IEEE TGRS**).
 
 ---
 
@@ -21,103 +21,87 @@ Never approximate column widths or substitute CVPR (`495 pt`) for ICML (`486 pt`
 
 *(For **IEEE TIP**, **IJCV**, or **Information Fusion**, use `tpami` for IEEE 2-column `515.5 pt` print layouts or `cvpr`/`tgrs` when matching soft pastel fusion aesthetics.)*
 
-**Height Budgets (Typical Print Targets):**
-- Full/double-column `Fig. 2` overview + bottom zoom-in: `220–290 pt` (`440–580` SVG units).
-- Full/double-column single-tier pipeline or `Fig. 1` teaser: `140–210 pt` (`280–420` SVG units).
-- Single/half-column module zoom-in: `130–200 pt` (`260–400` SVG units).
-
-**LaTeX Inclusion:**
-```latex
-% Double-column (CVPR/ICCV/ICML/TPAMI/TGRS) or full-width (ECCV/NeurIPS/ICLR)
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{figures/fig2_architecture.pdf}
-  \caption{...}
-  \label{fig:arch}
-\end{figure*}
-```
-
 ---
 
-## 2. Modern Academic Baseline (All 8 Venues)
+## 2. Hand-Crafted Academic Baseline (All 8 Venues)
 
 Calibrated directly against top 2022–2026 author-drawn figures in `references/examples/PAPERS_GALLERY.md`:
-- **Crisp Illustrator/PowerPoint Corner Geometry (`module_rx = 4.5–6.0`):** Tight academic rounding (`4.5–6.0` SVG units = `2.25–3.0 pt`; stage containers `rx=9.0`) avoids bloated web-UI pill curvature while staying strictly modern.
-- **Zero Pure-Black Ink or Heavy Black Card Outlines:** Primary ink uses soft charcoal (`#1E293B` or `#1F2328`), never `#000000`. Large filled module cards NEVER take heavy pure-black solid strokes (flagged by `render_and_audit.py --strict`).
-- **Low-Saturation Semantic Palettes:** Soft pastel, white-card (`white_card=True` like `ARNet`), or ice-tinted fills keep dense multi-stream fusion diagrams airy, restrained (2–4 semantic hues), and print-safe.
-- **Unified Role Tokens:** Every theme exposes identical semantic keys (`sky`, `butter`, `mint`, `blush`, `lavender`, `peach`, `mist`, `surface`, `neutral`, `primary`, `ink`, `muted`, `accent`, `accent2`, `stage_border`, `white`) plus tone-on-tone `strokes`, so switching venues only changes `ArchCanvas(venue=...)`.
+- **Pure-White Canvas & Flat Shadows Off by Default (`shadow_enabled=False`):** Avoids Tailwind/Figma floating dashboard cards; use subtle shadows only when explicitly warranted on a single focal card (`white_card=True` or `shadow=True`).
+- **95% Dark Charcoal Ink (`#1F2328`) + ≤ 2 Muted Accents:** All text, equations, and flow arrows default to `#1F2328` (`stroke_width=1.25`, `marker_size=7.2`). Bright Tailwind neon blues/oranges/purples are replaced with restrained academic ink tones (`#335C81`, `#B83B3A`, `#2B628C`, `#3F4B8E`).
+- **Crisp Illustrator/PPT Corner Geometry (`module_rx = 4.5–6.0`):** Tight academic rounding (`4.5–6.0` SVG units = `2.25–3.0 pt`; `stage_group` `rx=7.0`, `fill="none"`).
+- **Zero Pure-Black `#000000` Card Outlines:** Large filled module cards NEVER take heavy pure-black solid strokes (flagged by `render_and_audit.py --strict`).
 
 ---
 
 ## 3. Per-Venue Visual Identity & Hex Palettes
 
 ### `cvpr` — Soft Morandi Borderless
-- **Geometry & Border:** `module_rx=6.0`, `module_stroke_mode="none"`, `module_stroke_width=0.0`, `shadow_enabled=True`.
-- **Visual Character:** Borderless soft pastel pills on crisp white background (`ScaleFormer`, `Pan-Mamba` style); floating drop shadow reserved for hero/fusion modules (`hero=True`); dashed `#475569` stage groups. Supports `white_card=True` for `ARNet`-style white cards with tinted strokes.
+- **Geometry & Border:** `module_rx=6.0`, `module_stroke_mode="none"`, `module_stroke_width=0.0`, `shadow_enabled=False`.
+- **Visual Character:** Borderless soft pastel pills on crisp white background (`ScaleFormer`, `Pan-Mamba` style); dashed `#525B66` outer stage groups (`fill="none"`, inline crimson `×N`). Supports `white_card=True` for `ARNet`-style white cards with tinted strokes.
 - **Core Palette:**
-  - `sky #D7E8FF` | `butter #FEF2CE` | `mint #DFF3E4` | `blush #FDE8EE` | `lavender #EDE8FA` | `peach #FDE6D2` | `mist #F1F5F9` | `surface #F8FAFC`
-  - `ink #1E293B` | `muted #64748B` | `accent #2563EB` | `accent2 #D9483B`
+  - `sky #DCEAF7` | `butter #FDF2D0` | `mint #E1F1E4` | `blush #FBE8ED` | `lavender #ECE7F8` | `peach #FCE8D5` | `mist #F2F4F7` | `surface #F8F9FB`
+  - `ink #1F2328` | `muted #5C6470` | `accent #335C81` | `accent2 #B83B3A`
 
 ### `iccv` — Crisp Tinted-Border Multi-Stream
-- **Geometry & Border:** `module_rx=5.5`, `module_stroke_mode="tinted"`, `module_stroke_width=1.1`, `shadow_enabled=True`.
-- **Visual Character:** Clean tone-on-tone tinted borders distinguish intertwined dual-stream spatial/frequency branches and deepen 3D tensor contrast (`SAM`, `ControlNet`, `DiT` minimalism).
+- **Geometry & Border:** `module_rx=5.5`, `module_stroke_mode="tinted"`, `module_stroke_width=1.05`, `shadow_enabled=False`.
+- **Visual Character:** Restrained tone-on-tone tinted borders separating dual-stream spatial/frequency branches (`SAM`, `ControlNet`, `OTFM`, `PAN-Crafter` clarity).
 - **Core Palette (`fill / stroke`):**
-  - `sky #EBF4FF / #60A5FA` | `peach #FFF2E6 / #F97316` | `mint #EAF9F0 / #34D399` | `lavender #F3EEFF / #A78BFA` | `blush #FEF0F5 / #F472B6` | `butter #FEF9E7 / #EAB308` | `mist #F1F5F9 / #94A3B8`
-  - `ink #1E293B` | `muted #64748B` | `accent #1D4ED8` | `accent2 #EA580C`
+  - `sky #EAF3FC / #6B9BD2` | `peach #FDF1E6 / #D48455` | `mint #E9F5EE / #5CA37E` | `lavender #F1ECFA / #8E7CC3` | `blush #FBF0F4 / #C87A98` | `butter #FDF7E2 / #C7A144` | `mist #F2F4F7 / #9CA5B1`
+  - `ink #1F2328` | `muted #5C6470` | `accent #2E5B88` | `accent2 #B84A2E`
 
 ### `eccv` — Compact LNCS Editorial
 - **Geometry & Border:** `module_rx=5.0`, `module_stroke_mode="tinted"`, `module_stroke_width=0.95`, `shadow_enabled=False`.
-- **Visual Character:** Calibrated for LNCS's narrower `345.8 pt` full-page width (`MambaIR` style). Favors compact rotated capsules (`vertical=True`), muted tints, and two-tier top/bottom dashed zoom cards to preserve `>= 6.5 pt` text legibility.
+- **Visual Character:** Calibrated for LNCS's narrower `345.8 pt` full-page width (`MambaIR` style). Favors compact rotated capsules (`vertical=True`) and clean top/bottom splits.
 - **Core Palette (`fill / stroke`):**
-  - `sky #E3EEF9 / #7BAAD6` | `butter #FBF3DC / #D4B560` | `mint #E4F2EB / #6EB594` | `lavender #EEEAF6 / #A392C7` | `peach #F9EAE0 / #D6946B` | `blush #F8E6EC / #D488A0` | `mist #F1F5F8 / #9AA8B8`
-  - `ink #1F2328` | `muted #5A6577` | `accent #2B6CB0` | `accent2 #C05621`
+  - `sky #E3EEF9 / #79A3CC` | `butter #FBF3DC / #CCA958` | `mint #E4F2EB / #6CAD8E` | `lavender #EEEAF6 / #9C8BC0` | `peach #F9EAE0 / #CC8E68` | `blush #F8E6EC / #C88299` | `mist #F1F5F8 / #9AA8B8`
+  - `ink #1F2328` | `muted #5A6577` | `accent #2B608C` | `accent2 #B5522B`
 
 ### `neurips` — Modern Neutral Canvas + Hero Accent
-- **Geometry & Border:** `module_rx=5.5`, `module_stroke_mode="neutral_hero"`, `module_stroke_width=1.0`, `shadow_enabled=True`.
-- **Visual Character:** High-contrast storytelling (`OSEDiff`, `VAR` style). Standard baseline modules automatically render as crisp neutral off-white cards (`#F8FAFC` / `#CBD5E1`), while proposed core modules (`hero=True` or `role in ("primary", "accent", "accent2")`) pop in indigo or warm coral.
+- **Geometry & Border:** `module_rx=5.5`, `module_stroke_mode="neutral_hero"`, `module_stroke_width=1.0`, `shadow_enabled=False`.
+- **Visual Character:** High-contrast storytelling (`OSEDiff`, `VAR` style). Standard baseline modules automatically render as crisp neutral off-white cards (`#F8FAFC` / `#C4CBD4`), while proposed core modules (`hero=True` or `role in ("primary", "accent", "accent2")`) stand out in restrained academic indigo or warm terracotta.
 - **Core Palette (`fill / stroke`):**
-  - Neutral baseline: `neutral #F8FAFC / #CBD5E1`
-  - `primary #E0E7FF / #4F46E5` | `peach #FFEDD5 / #EA580C` | `mint #DCFCE7 / #16A34A` | `sky #E0F2FE / #0284C7` | `lavender #EDE9FE / #7C3AED` | `blush #FCE7F3 / #DB2777` | `butter #FEF9C3 / #CA8A04`
-  - `ink #1E293B` | `muted #64748B` | `accent #4F46E5` | `accent2 #EA580C`
+  - Neutral baseline: `neutral #F8FAFC / #C4CBD4`
+  - `primary #E0E7FF / #4A5899` | `peach #FFEDD5 / #C05A2B` | `mint #E4F4EA / #468362` | `sky #E3F0FA / #3E7BA8` | `lavender #ECE8F9 / #6F59A8` | `blush #F9E8F0 / #AE4B73` | `butter #FCF6D8 / #B58E2D`
+  - `ink #1F2328` | `muted #5C6470` | `accent #3F4B8E` | `accent2 #C05A2B`
 
-### `icml` — Modern Scientific Cool-Slate (DeepMind / Apple ML Style)
-- **Geometry & Border:** `module_rx=5.0`, `module_stroke_mode="tinted"`, `module_stroke_width=1.1`, `shadow_enabled=False`.
-- **Visual Character:** **Strictly modern—NO rigid black boxes.** Serene ice-blue, sage-mint, soft lavender, and slate-mist cards (`BLIP-2` clarity) with `1.1px` tone-on-tone borders, clean math equation badges, and **Okabe-Ito colorblind-safe accents** (`#0072B2`, `#D55E00`).
+### `icml` — Modern Scientific Cool-Slate
+- **Geometry & Border:** `module_rx=5.0`, `module_stroke_mode="tinted"`, `module_stroke_width=1.05`, `shadow_enabled=False`.
+- **Visual Character:** Serene ice-blue, sage-mint, soft lavender, and slate-mist cards (`BLIP-2`, `SD3/MM-DiT`, `Vim` clarity) with `1.05px` tone-on-tone borders and **Okabe-Ito colorblind-safe accents** (`#0072B2`, `#D55E00`).
 - **Core Palette (`fill / stroke`):**
-  - `sky #E6F2FA / #3B82B6` | `mint #E3F6F1 / #0D9488` | `lavender #EFEBFD / #7C5CBF` | `peach #FFF1E6 / #D96B27` | `butter #FDF6E3 / #C69214` | `blush #FCECF0 / #CC79A7` | `mist #F1F5F9 / #94A3B8`
+  - `sky #E6F2FA / #3B82B6` | `mint #E3F6F1 / #2A857C` | `lavender #EFEBFD / #785FB5` | `peach #FFF1E6 / #C96A2A` | `butter #FDF6E3 / #B88C22` | `blush #FCECF0 / #BD719A` | `mist #F1F5F9 / #94A3B8`
   - `ink #1F2328` | `muted #57606A` | `accent #0072B2` | `accent2 #D55E00`
 
 ### `iclr` — Modern Airy Representation
-- **Geometry & Border:** `module_rx=5.5`, `module_stroke_mode="tinted"`, `module_stroke_width=0.95`, `shadow_enabled=True`.
-- **Visual Character:** Translucent light-tinted cards paired with crisp sequence/token strips (`PixArt-α` style) and generous breathing room (`396 pt` single-column canvas).
+- **Geometry & Border:** `module_rx=5.5`, `module_stroke_mode="tinted"`, `module_stroke_width=0.95`, `shadow_enabled=False`.
+- **Visual Character:** Light-tinted cards paired with crisp sequence/token strips (`SAM 2`, `PixArt-α` style) on `396 pt` single-column canvas.
 - **Core Palette (`fill / stroke`):**
-  - `sky #E8F1FD / #5B8DEF` | `mint #E6F7EE / #2EAE78` | `lavender #F2ECFE / #8B6BE8` | `butter #FEF6DC / #D99B26` | `blush #FCECEF / #E05A7A` | `peach #FFF0E6 / #E8834A` | `mist #F1F5F9 / #94A3B8`
-  - `ink #1E293B` | `muted #64748B` | `accent #3B71E8` | `accent2 #E05A7A`
+  - `sky #E8F1FB / #668EC9` | `mint #E7F5EE / #4F9977` | `lavender #F0EBFA / #856EC4` | `butter #FCF4DC / #C4953A` | `blush #FAECF0 / #BD5E76` | `peach #FCEEE5 / #CC7D52` | `mist #F2F4F7 / #9CA5B1`
+  - `ink #1F2328` | `muted #5C6470` | `accent #3B66A8` | `accent2 #BD4E68`
 
 ### `tpami` — IEEE TPAMI Crisp White/Ultra-Pale Editorial
-- **Geometry & Border:** `module_rx=4.5`, `module_stroke_mode="tinted"`, `module_stroke_width=1.05`, `shadow_enabled=False`.
-- **Visual Character:** Engineered for IEEE Transactions wide `515.5 pt` (`7.16 in`) two-column layouts. Ultra-pale/white academic cards (`neutral #FFFFFF`, `sky #F2F7FD`, `mint #F2FBF6`) with authoritative medium-saturated tinted borders and crisp typography—built for dense multi-stage restoration, fusion, and deep-unfolding figures.
+- **Geometry & Border:** `module_rx=4.5`, `module_stroke_mode="tinted"`, `module_stroke_width=1.0`, `shadow_enabled=False`.
+- **Visual Character:** Engineered for IEEE Transactions wide `515.5 pt` (`7.16 in`) two-column layouts (`ATD-TPAMI`, `ResShift`, `NDR` precision). Ultra-pale/white academic cards (`neutral #FFFFFF`, `sky #F2F7FD`) with authoritative muted borders.
 - **Core Palette (`fill / stroke`):**
-  - `sky #F2F7FD / #3B76B8` | `mint #F2FBF6 / #2B8A5B` | `lavender #F6F3FD / #6E52B8` | `peach #FFF6EE / #C86A2B` | `butter #FEFBE8 / #B7831C` | `blush #FDF2F5 / #BD4871` | `mist #F5F7FA / #94A3B8` | `neutral #FFFFFF / #CBD5E1`
-  - `ink #1E293B` | `muted #5A6577` | `accent #1D4ED8` | `accent2 #C2410C`
+  - `sky #F2F7FD / #4F7EAD` | `mint #F2FBF6 / #3E8662` | `lavender #F6F3FD / #735CA8` | `peach #FFF6EE / #BE6E38` | `butter #FEFBE8 / #AE832B` | `blush #FDF2F5 / #B05574` | `mist #F5F7FA / #9CA5B1` | `neutral #FFFFFF / #C4CBD4`
+  - `ink #1F2328` | `muted #5A6577` | `accent #2D5586` | `accent2 #A9442A`
 
 ### `tgrs` — IEEE TGRS Remote-Sensing Spatial–Spectral
-- **Geometry & Border:** `module_rx=5.0`, `module_stroke_mode="tinted"`, `module_stroke_width=1.05`, `shadow_enabled=False`.
-- **Visual Character:** Built for `515.5 pt` IEEE TGRS Pansharpening, MTF deep-unfolding, and hyperspectral fusion diagrams (inspired by `LGTEUN`). Clean cool-sky / botanical-mint / warm-amber spatial-spectral separation with crisp `1.05px` tinted strokes and zero harsh `#000` frames.
+- **Geometry & Border:** `module_rx=5.0`, `module_stroke_mode="tinted"`, `module_stroke_width=1.0`, `shadow_enabled=False`.
+- **Visual Character:** Built for `515.5 pt` IEEE TGRS Pansharpening, MTF deep-unfolding, and hyperspectral fusion diagrams (`FDMamba`, `S2WMamba`, `LGTEUN`). Calm sky/mint/peach spatial-spectral separation with restrained `1.0px` strokes.
 - **Core Palette (`fill / stroke`):**
-  - `sky #E6F1FA / #3B82B6` | `mint #E3F5ED / #15803D` | `peach #FFF1E6 / #D97706` | `lavender #F0ECFC / #7C3AED` | `butter #FEF7DE / #CA8A04` | `blush #FCECEF / #DB2777` | `mist #F1F5F9 / #94A3B8`
-  - `ink #1E293B` | `muted #57606A` | `accent #0369A1` | `accent2 #C2410C`
+  - `sky #E7F1FA / #4C7FA8` | `mint #E5F3EC / #468362` | `peach #FCF0E4 / #C77C3A` | `lavender #EFEBF9 / #7563A8` | `butter #FDF5DC / #B89438` | `blush #FAECF0 / #B8657F` | `mist #F2F4F7 / #9CA5B1`
+  - `ink #1F2328` | `muted #57606A` | `accent #2B628C` | `accent2 #B04632`
 
 ---
 
 ## 4. Typography & Print Font Floor Rules
 
-- **UI Sans Stack (`fonts["ui"]`, `fonts["title"]`):** `'Avenir Next', 'Helvetica Neue', Arial, sans-serif`
-- **Math & Tensor Stack (`fonts["math"]`):** `'STIXGeneral', 'Times New Roman', Georgia, serif`
+- **Titles, Headings & Math (`fonts["title"]`, `fonts["math"]`):** `'STIXGeneral', 'Times New Roman', Georgia, serif` (matches LaTeX body text seamlessly).
+- **Compact Module Labels (`fonts["ui"]`):** `'Helvetica Neue', Arial, sans-serif` (clean, compact legibility inside narrow vertical pills; zero Apple Keynote/SaaS `Avenir Next`).
 
 | Semantic Level | Target Print Size (`pt`) | SVG `font-size` (`2×pt`) | Examples |
 | :--- | :---: | :---: | :--- |
 | **Hard Print Floor** *(auditor error below)* | `>= 6.0 pt` | `>= 12.0` | Never emit any text or subscript `< 12.0` |
-| **Operator / Dimension / Subscript Labels** | `6.5 – 7.5 pt` | `13.0 – 15.0` | `LN`, `H×W×C`, `↑4`, `F_pan`, `×N` |
+| **Operator / Dimension / Subscript Labels** | `6.5 – 7.5 pt` | `13.0 – 15.0` | `LN`, `H×W×C`, `↑4`, `Φ_θ`, `×N` |
 | **Module Labels** | `7.5 – 8.5 pt` | `15.0 – 17.0` | `Spatial-Spectral Attn`, `Detail Injection` |
 | **Panel / Stage Headings** | `9.0 – 10.5 pt` | `18.0 – 21.0` | `(a) Dual-Stream Fusion Pipeline` |

@@ -1524,7 +1524,8 @@ def image_card(
     n_stack = max(0, int(stacked))
     dx, dy = 4.5, -4.0
 
-    parts = ["<g>"]
+    is_proxy = img_path is None
+    parts = ['<g class="cv-image-proxy">' if is_proxy else '<g class="cv-image-real">']
     if n_stack > 0:
         band_fills = (
             ("#FCA5A5", "#FDBA74", "#86EFAC", "#93C5FD")

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import colorsys
 import math
 import mimetypes
 import os
@@ -180,13 +181,38 @@ def _scale_factors(m: tuple[float, float, float, float, float, float]) -> tuple[
     return (math.hypot(a, b), math.hypot(c, d))
 
 
+def _chromatic_hue_bucket(color_str: str) -> tuple[int, str] | None:
+    """Return (hue_bucket_index, normalized_hex) if color is noticeably chromatic, else None."""
+    raw = color_str.strip()
+    if not raw.startswith("#"):
+        return None
+    hex_body = raw[1:]
+    if len(hex_body) == 3:
+        hex_body = "".join(ch * 2 for ch in hex_body)
+    if len(hex_body) != 6:
+        return None
+    try:
+        r = int(hex_body[0:2], 16) / 255.0
+        g = int(hex_body[2:4], 16) / 255.0
+        b = int(hex_body[4:6], 16) / 255.0
+    except ValueError:
+        return None
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    # Ignore neutral charcoal, slate greys, blacks, and near-whites.
+    if s < 0.22 or v < 0.22 or (v > 0.90 and s < 0.30):
+        return None
+    bucket = int((h * 360.0) // 28.0) % 13
+    return bucket, f"#{hex_body.upper()}"
+
+
 def audit_svg(
     svg_root: ET.Element,
     width_pt: float,
     min_font_floor_pt: float = 6.0,
     bounds_tolerance: float = 2.0,
+    de_ai: bool = False,
 ) -> dict[str, Any]:
-    """Run static print & aesthetic checks on an SVG tree."""
+    """Run static print, geometry, and De-AI aesthetic checks on an SVG tree."""
     min_x, min_y, vb_w, vb_h = parse_viewbox(svg_root)
     pt_per_unit = width_pt / vb_w
     height_pt = vb_h * pt_per_unit
@@ -195,6 +221,12 @@ def audit_svg(
     tiny_texts: list[tuple[str, float]] = []
     heavy_black_cards: list[str] = []
     out_of_bounds: list[str] = []
+
+    # De-AI aesthetic collectors
+    dashed_boxes: list[tuple[float, float, float, float, str]] = []
+    accent_hue_buckets: dict[int, str] = {}
+    web_badge_icon_count = 0
+    vector_proxy_count = 0
 
     max_x = min_x + vb_w
     max_y = min_y + vb_h
@@ -218,10 +250,23 @@ def audit_svg(
         elem: ET.Element,
         ctm: tuple[float, float, float, float, float, float],
         inherited_fs: float | None,
+        layer_id: str,
     ) -> None:
+        nonlocal web_badge_icon_count, vector_proxy_count
         tag = elem.tag.split("}")[-1]
         if tag in _IGNORED_CONTAINERS:
             return
+
+        cur_layer = layer_id
+        elem_id = elem.attrib.get("id", "")
+        if elem_id.startswith("layer-"):
+            cur_layer = elem_id
+
+        cls_tokens = set((elem.attrib.get("class") or "").split())
+        if "cv-icon-badge" in cls_tokens:
+            web_badge_icon_count += 1
+        if "cv-image-proxy" in cls_tokens:
+            vector_proxy_count += 1
 
         local_t = _parse_transform(elem.attrib.get("transform", ""))
         cur_ctm = _mat_mul(ctm, local_t) if local_t != _IDENTITY else ctm
@@ -239,6 +284,10 @@ def audit_svg(
                 txt = "".join(elem.itertext()).strip().replace("\n", " ")[:40]
                 if pt < min_font_floor_pt and txt:
                     tiny_texts.append((txt, round(pt, 2)))
+            tfill = _get_attr(elem, "fill", styles)
+            hue_info = _chromatic_hue_bucket(tfill)
+            if hue_info is not None:
+                accent_hue_buckets.setdefault(hue_info[0], hue_info[1])
             if tag == "text":
                 tx = _parse_num(elem.attrib.get("x"))
                 ty = _parse_num(elem.attrib.get("y"))
@@ -254,6 +303,12 @@ def audit_svg(
                         out_of_bounds.append(
                             f"text({txt!r}) anchor=({px:.1f},{py:.1f}) outside viewBox"
                         )
+
+        elif tag in ("path", "line") and cur_layer in ("layer-connectors", ""):
+            lstroke = _get_attr(elem, "stroke", styles)
+            hue_info = _chromatic_hue_bucket(lstroke)
+            if hue_info is not None:
+                accent_hue_buckets.setdefault(hue_info[0], hue_info[1])
 
         elif tag == "rect":
             rx0 = _parse_num(elem.attrib.get("x")) or 0.0
@@ -287,6 +342,12 @@ def audit_svg(
                     _apply_mat(cur_ctm, rx0, ry0 + rh),
                 ]
                 _check_bbox("rect", corners, f"{rx0:.0f},{ry0:.0f},{rw:.0f}x{rh:.0f}")
+                if has_dash and rw * sx * pt_per_unit >= 35.0 and rh * sy * pt_per_unit >= 20.0:
+                    xs = [p[0] for p in corners]
+                    ys = [p[1] for p in corners]
+                    dashed_boxes.append(
+                        (min(xs), min(ys), max(xs), max(ys), f"{rx0:.0f},{ry0:.0f},{rw:.0f}x{rh:.0f}")
+                    )
 
         elif tag == "circle":
             cx = _parse_num(elem.attrib.get("cx"))
@@ -316,9 +377,47 @@ def audit_svg(
                 _check_bbox("ellipse", corners, f"cx={cx:.0f},cy={cy:.0f}")
 
         for child in elem:
-            _walk(child, cur_ctm, cur_fs)
+            _walk(child, cur_ctm, cur_fs, cur_layer)
 
-    _walk(svg_root, _IDENTITY, None)
+    _walk(svg_root, _IDENTITY, None, "")
+
+    # Compute dashed container nesting depth
+    nested_dashed_containers: list[str] = []
+    max_dashed_depth = 1 if dashed_boxes else 0
+    for i, (ax0, ay0, ax1, ay1, adesc) in enumerate(dashed_boxes):
+        parents = 0
+        for j, (bx0, by0, bx1, by1, _) in enumerate(dashed_boxes):
+            if i == j:
+                continue
+            same_box = (
+                abs(ax0 - bx0) < 2.0 and abs(ay0 - by0) < 2.0 and abs(ax1 - bx1) < 2.0 and abs(ay1 - by1) < 2.0
+            )
+            if not same_box and bx0 <= ax0 + 2.0 and by0 <= ay0 + 2.0 and bx1 >= ax1 - 2.0 and by1 >= ay1 - 2.0:
+                parents += 1
+        depth = parents + 1
+        if depth > max_dashed_depth:
+            max_dashed_depth = depth
+        if depth > 1:
+            nested_dashed_containers.append(f"dashed rect({adesc}) nested at depth={depth}")
+
+    accent_colors_used = sorted(accent_hue_buckets.values())
+    de_ai_warnings: list[str] = []
+    if nested_dashed_containers:
+        de_ai_warnings.append(
+            f"Nested dashed containers (max depth={max_dashed_depth} > 1): avoid card-inside-card dashboard layouts"
+        )
+    if len(accent_colors_used) > 2:
+        de_ai_warnings.append(
+            f"{len(accent_colors_used)} chromatic accent hues on text/arrows ({', '.join(accent_colors_used)}) > 2: keep 95% charcoal ink"
+        )
+    if web_badge_icon_count > 3:
+        de_ai_warnings.append(
+            f"{web_badge_icon_count} circular Web-UI badge icons (> 3): prefer flat swatches or sparse outline icons"
+        )
+    if vector_proxy_count > 0:
+        de_ai_warnings.append(
+            f"{vector_proxy_count} synthetic vector image_card proxy(ies): prefer real dataset crops or physically derived PAN/LRMS/HRMS images"
+        )
 
     warnings: list[str] = []
     if tiny_texts:
@@ -327,6 +426,8 @@ def audit_svg(
         warnings.append(f"{len(heavy_black_cards)} heavy solid-black card(s)")
     if out_of_bounds:
         warnings.append(f"{len(out_of_bounds)} out-of-bounds element(s)")
+    if de_ai and de_ai_warnings:
+        warnings.extend(de_ai_warnings)
 
     return {
         "viewBox": (vb_w, vb_h),
@@ -343,6 +444,12 @@ def audit_svg(
         "tiny_texts": tiny_texts[:15],
         "heavy_black_cards": heavy_black_cards[:10],
         "out_of_bounds": out_of_bounds[:15],
+        "nested_dashed_containers": nested_dashed_containers[:10],
+        "max_dashed_depth": max_dashed_depth,
+        "accent_colors_used": accent_colors_used,
+        "web_badge_icon_count": web_badge_icon_count,
+        "vector_proxy_count": vector_proxy_count,
+        "de_ai_warnings": de_ai_warnings,
         "warnings": warnings,
         "passed": len(warnings) == 0,
     }
@@ -355,6 +462,7 @@ def render_pdf_and_png(
     width_pt: float,
     dpi: int = 300,
     embed_images: bool = True,
+    de_ai: bool = False,
 ) -> dict[str, Any]:
     """Render an SVG to exact-width vector PDF via Headless Chrome and rasterize PNG via pdftoppm."""
     raw_svg = svg_path.read_text(encoding="utf-8")
@@ -362,7 +470,7 @@ def render_pdf_and_png(
         raw_svg = inline_local_images(raw_svg, svg_path.parent)
 
     svg_root = ET.fromstring(raw_svg)
-    report = audit_svg(svg_root, width_pt)
+    report = audit_svg(svg_root, width_pt, de_ai=de_ai)
     height_pt = report["height_pt"]
 
     svg_clean = re.sub(r"<\?xml[^>]*\?>", "", raw_svg).strip()
@@ -481,6 +589,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dpi", type=int, default=300, help="Inspection PNG DPI (default: 300)")
     ap.add_argument("--strict", action="store_true", help="Exit with code 1 if any audit warning occurs")
     ap.add_argument(
+        "--de-ai",
+        action="store_true",
+        help="Include De-AI aesthetic checks (nested dashed depth >1, >2 accent hues, >3 badge icons, vector proxies) in strict pass/fail",
+    )
+    ap.add_argument(
         "--no-embed-images",
         action="store_true",
         help="Do not inline local <image href=...> files as data URIs",
@@ -491,7 +604,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.audit_only:
         svg_root = ET.fromstring(args.svg.read_text(encoding="utf-8"))
-        report = audit_svg(svg_root, width_pt)
+        report = audit_svg(svg_root, width_pt, de_ai=args.de_ai)
         out_pdf = None
         out_png = None
     else:
@@ -504,6 +617,7 @@ def main(argv: list[str] | None = None) -> int:
             width_pt,
             dpi=args.dpi,
             embed_images=not args.no_embed_images,
+            de_ai=args.de_ai,
         )
 
     if out_pdf:
@@ -534,6 +648,10 @@ def main(argv: list[str] | None = None) -> int:
         print("[WARN] Elements extending outside SVG viewBox:")
         for oob in report["out_of_bounds"]:
             print(f"       - {oob}")
+    if report["de_ai_warnings"]:
+        prefix = "[WARN][DE-AI]" if args.de_ai else "[INFO][DE-AI]"
+        for w in report["de_ai_warnings"]:
+            print(f"{prefix} {w}")
     for w in report["warnings"]:
         if w.startswith("PDF "):
             print(f"[WARN] {w}")

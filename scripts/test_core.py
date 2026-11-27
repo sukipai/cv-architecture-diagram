@@ -54,6 +54,8 @@ class TestThemes(unittest.TestCase):
             self.assertGreaterEqual(theme.module_rx, 4.0)
             self.assertLessEqual(theme.module_rx, 6.5)
             self.assertAlmostEqual(theme.module_rx, expected_rx[venue], places=2)
+            # Hand-crafted flat academic style: no Web SaaS drop shadows by default
+            self.assertFalse(theme.shadow_enabled)
             # Zero heavy #000 black borders across all 8 venues
             self.assertNotIn(theme.palette["ink"].lower(), ("#000", "#000000"))
             for stroke_val in theme.strokes.values():
@@ -75,6 +77,9 @@ class TestThemes(unittest.TestCase):
                 self.assertIn(key, theme.palette)
             for font_key in ("ui", "title", "math"):
                 self.assertIn(font_key, theme.fonts)
+            self.assertIn("STIXGeneral", theme.fonts["title"])
+            self.assertIn("STIXGeneral", theme.fonts["math"])
+            self.assertNotIn("Avenir Next", theme.fonts["ui"])
 
     def test_default_layouts_and_aliases(self):
         from themes import get_theme, get_width_pt
@@ -237,6 +242,11 @@ class TestCanvas(unittest.TestCase):
         self.assertIn("×4", svg_text)
         self.assertIn("Spatial", svg_text)
         self.assertIn("Main Stage", svg_text)
+        # v2.0 defaults: transparent dashed stage_group with inline crimson repeat & flat-swatch legend
+        self.assertIn('class="stage-group-dashed"', svg_text)
+        self.assertIn('class="stage-repeat"', svg_text)
+        self.assertIn("#B83B3A", svg_text)
+        self.assertNotIn("cv-icon-badge", svg_text)
 
         layer_ids = [el.attrib.get("id") for el in root if el.tag.endswith("g")]
         self.assertEqual(
@@ -323,10 +333,10 @@ class TestCanvas(unittest.TestCase):
         # Compact status icon uses borderless cv-icon, badge uses cv-icon-badge
         self.assertIn('class="cv-icon cv-icon-snowflake"', svg)
         self.assertIn('class="cv-icon-badge cv-icon-flame"', svg)
-        # Arrow style presets
-        self.assertIn('stroke="#D1D5DB" stroke-width="4.00"', svg)
-        self.assertIn('stroke="#16A34A"', svg)
-        self.assertIn('stroke-dasharray="8 4 2 4"', svg)
+        # Arrow style presets (v2.0 hand-crafted fine strokes)
+        self.assertIn('stroke="#D1D5DB" stroke-width="3.40"', svg)
+        self.assertIn('stroke="#3B7D4F"', svg)
+        self.assertIn('stroke-dasharray="7 3.5 2 3.5"', svg)
 
     def test_legend_bar_alignment_and_center_x(self):
         from canvas import ArchCanvas
@@ -376,6 +386,132 @@ class TestCanvas(unittest.TestCase):
             self.assertTrue(out.exists())
             parsed = ET.fromstring(out.read_text(encoding="utf-8"))
             self.assertEqual(parsed.tag.split("}")[-1], "svg")
+
+    def test_math_label_greek_subscripts_and_macros(self):
+        from canvas import ArchCanvas
+
+        c = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
+        c.math_label(120, 60, "Φ_θ", font_pt=8.0)
+        c.math_label(260, 60, "f_φ", font_pt=8.0)
+        c.math_label(500, 60, r"\Phi_\theta + \Theta^\Psi \ominus \Omega_\eta", font_pt=8.0)
+
+        root = ET.fromstring(c.to_svg())
+        texts = [el for el in root.iter() if el.tag.endswith("text")]
+        self.assertEqual(len(texts), 3)
+
+        full_strings = ["".join(t.itertext()) for t in texts]
+        self.assertEqual(full_strings[0], "Φθ")
+        self.assertEqual(full_strings[1], "fφ")
+        self.assertIn("Φθ", full_strings[2])
+        self.assertIn("ΘΨ", full_strings[2])
+        self.assertIn("⊖", full_strings[2])
+        self.assertIn("Ωη", full_strings[2])
+        for s in full_strings:
+            self.assertNotIn("_", s)
+            self.assertNotIn("^", s)
+        # Subscript/superscript tspans must be emitted for Greek targets
+        for t in texts:
+            tspans = [ch for ch in t if ch.tag.endswith("tspan")]
+            self.assertGreaterEqual(len(tspans), 1)
+
+    def test_op_node_minus_and_junction_dot(self):
+        from canvas import ArchCanvas
+
+        c = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
+        m1 = c.op_node(80, 60, "-")
+        m2 = c.op_node(140, 60, "sub")
+        m3 = c.op_node(200, 60, "⊖")
+        jd = c.junction_dot(260, 60)
+
+        for a in (m1, m2, m3, jd):
+            for k in ("x", "y", "w", "h", "left", "right", "top", "bottom", "center", "r"):
+                self.assertIn(k, a)
+
+        root = ET.fromstring(c.to_svg())
+        op_groups = [el for el in root.iter() if el.attrib.get("class") == "op-node"]
+        self.assertEqual(len(op_groups), 3)
+        for g in op_groups:
+            lines = [ch for ch in g if ch.tag.endswith("line")]
+            self.assertEqual(len(lines), 1, "Minus operator should render exactly one horizontal stroke")
+
+        conn_layer = next(el for el in root if el.attrib.get("id") == "layer-connectors")
+        dots = [el for el in conn_layer.iter() if el.attrib.get("class") == "junction-dot"]
+        self.assertEqual(len(dots), 1)
+
+    def test_panel_box_renders_below_connectors_layer(self):
+        from canvas import ArchCanvas
+
+        c = ArchCanvas(venue="cvpr", layout="double", height_pt=140)
+        p = c.panel_box(40, 30, 260, 140, title="Internal Module")
+        b1 = c.module_box(60, 80, 80, 36, "Conv", role="sky")
+        b2 = c.module_box(200, 80, 80, 36, "GELU", role="mint")
+        c.arrow([b1["right"], b2["left"]])
+
+        for k in ("x", "y", "w", "h", "left", "right", "top", "bottom", "center"):
+            self.assertIn(k, p)
+
+        svg = c.to_svg()
+        ET.fromstring(svg)
+        self.assertIn('class="panel-box"', svg)
+        self.assertLess(svg.index('class="panel-box"'), svg.index('id="layer-connectors"'))
+        self.assertLess(svg.index('id="layer-connectors"'), svg.index('id="layer-nodes"'))
+
+    def test_stage_group_repeat_collision_avoidance_and_pill_variant(self):
+        from canvas import ArchCanvas
+
+        c = ArchCanvas(venue="cvpr", layout="double", height_pt=140)
+        # Narrow box with wide title -> repeat should auto-shift to bottom-right
+        c.stage_group(20, 20, 180, 110, title="Very Long Spatial Stage Title", repeat="×4")
+        # Wide box with short title -> repeat stays at top-right
+        c.stage_group(230, 20, 320, 110, title="Stage", repeat="×4")
+        # Explicit opt-in pill variant
+        c.stage_group(580, 20, 220, 110, title="Pill", repeat="×2", repeat_style="pill")
+
+        with self.assertRaises(ValueError):
+            c.stage_group(20, 150, 100, 50, repeat="×2", repeat_style="bad")
+        with self.assertRaises(ValueError):
+            c.stage_group(20, 150, 100, 50, repeat="×2", repeat_pos="left")
+
+        root = ET.fromstring(c.to_svg())
+        repeats = [el for el in root.iter() if el.attrib.get("class") == "stage-repeat"]
+        self.assertEqual(len(repeats), 3)
+        # First repeat (text) shifted near bottom (y = 20 + 110 - 7.5 = 122.5)
+        self.assertGreater(float(repeats[0].attrib["y"]), 100.0)
+        # Second repeat (text) stays near top (y = 20 + 14.4 + 2.5 = 36.9)
+        self.assertLess(float(repeats[1].attrib["y"]), 50.0)
+        # Third repeat (group pill) contains a <rect>
+        self.assertTrue(any(ch.tag.endswith("rect") for ch in repeats[2]))
+
+    def test_legend_bar_flat_swatch_ops_and_overflow_guard(self):
+        from canvas import ArchCanvas
+        from render_and_audit import audit_svg
+
+        c = ArchCanvas(venue="cvpr", layout="double", height_pt=140)
+        long_items = [
+            ("+", "Residual Add"),
+            ("-", "High-Pass Sub"),
+            ("*", "Elementwise Mul"),
+            ("C", "Channel Concat"),
+            ("sky", "Spatial Branch"),
+            ("mint", "Spectral Branch"),
+            ("peach", "Detail Injection"),
+            ("lavender", "Cross-Modal Attention"),
+        ]
+        bar = c.legend_bar(0, 80, long_items, center_x=c.w * 0.5, bg="#F8F9FB")
+        self.assertGreaterEqual(bar["x"], 5.9)
+        self.assertLessEqual(bar["x"] + bar["w"], c.w - 5.9)
+
+        svg = c.to_svg()
+        root = ET.fromstring(svg)
+        report = audit_svg(root, width_pt=c.width_pt, de_ai=True)
+        self.assertEqual(report["out_of_bounds"], [])
+        self.assertEqual(report["web_badge_icon_count"], 0)
+        self.assertTrue(report["passed"], f"Unexpected warnings: {report['warnings']}")
+
+        # Opt-in badge variant still renders cv-icon-badge when explicitly requested
+        c2 = ArchCanvas(venue="cvpr", layout="double", height_pt=100)
+        c2.legend_bar(20, 40, [("snowflake", "Frozen")], variant="badge")
+        self.assertIn("cv-icon-badge", c2.to_svg())
 
 
 if __name__ == "__main__":

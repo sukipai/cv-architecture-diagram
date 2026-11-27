@@ -32,11 +32,11 @@ _STATUS_TO_ICON: Dict[str, str] = {
 }
 
 _ARROW_STYLES: Dict[str, Dict[str, Any]] = {
-    "flow": {"color": "ink", "stroke_width": 1.6, "dashed": False, "dash": "5 4"},
-    "skip_thick": {"color": "#D1D5DB", "stroke_width": 4.0, "dashed": False, "dash": "5 4"},
-    "gradient": {"color": "#16A34A", "stroke_width": 1.5, "dashed": True, "dash": "5 3.5"},
-    "init": {"color": "muted", "stroke_width": 1.45, "dashed": True, "dash": "8 4 2 4"},
-    "dashed": {"color": "ink", "stroke_width": 1.5, "dashed": True, "dash": "5 4"},
+    "flow": {"color": "ink", "stroke_width": 1.25, "dashed": False, "dash": "5 3.5"},
+    "skip_thick": {"color": "#D1D5DB", "stroke_width": 3.4, "dashed": False, "dash": "5 3.5"},
+    "gradient": {"color": "#3B7D4F", "stroke_width": 1.25, "dashed": True, "dash": "4.5 3.2"},
+    "init": {"color": "muted", "stroke_width": 1.20, "dashed": True, "dash": "7 3.5 2 3.5"},
+    "dashed": {"color": "ink", "stroke_width": 1.20, "dashed": True, "dash": "4.5 3.5"},
 }
 
 _MATH_SYMBOLS: Dict[str, str] = {
@@ -46,22 +46,44 @@ _MATH_SYMBOLS: Dict[str, str] = {
     r"\delta": "δ",
     r"\epsilon": "ε",
     r"\varepsilon": "ε",
+    r"\zeta": "ζ",
+    r"\eta": "η",
     r"\theta": "θ",
+    r"\kappa": "κ",
     r"\lambda": "λ",
     r"\mu": "μ",
+    r"\nu": "ν",
+    r"\xi": "ξ",
     r"\pi": "π",
+    r"\rho": "ρ",
     r"\sigma": "σ",
     r"\tau": "τ",
     r"\phi": "φ",
+    r"\varphi": "φ",
+    r"\chi": "χ",
+    r"\psi": "ψ",
     r"\omega": "ω",
+    r"\Gamma": "Γ",
     r"\Delta": "Δ",
+    r"\Theta": "Θ",
+    r"\Lambda": "Λ",
+    r"\Xi": "Ξ",
+    r"\Pi": "Π",
     r"\Sigma": "Σ",
+    r"\Phi": "Φ",
+    r"\Psi": "Ψ",
     r"\Omega": "Ω",
+    r"\ell": "ℓ",
     r"\times": "×",
     r"\cdot": "·",
     r"\odot": "⊙",
     r"\oplus": "⊕",
+    r"\ominus": "⊖",
     r"\otimes": "⊗",
+    r"\pm": "±",
+    r"\nabla": "∇",
+    r"\partial": "∂",
+    r"\in": "∈",
     r"\le": "≤",
     r"\ge": "≥",
     r"\approx": "≈",
@@ -71,10 +93,13 @@ _MATH_SYMBOLS: Dict[str, str] = {
     r"\uparrow": "↑",
     r"\downarrow": "↓",
     r"\infty": "∞",
+    r"\mathbb{R}": "ℝ",
     r"\mathcal{L}": "ℒ",
 }
 
-_MATH_TOKEN_RE = re.compile(r"(_\{[^}]*\}|\^\{[^}]*\}|_[A-Za-z0-9]|\^[A-Za-z0-9])")
+_MATH_TOKEN_RE = re.compile(
+    r"(_\{[^}]*\}|\^\{[^}]*\}|_[A-Za-z0-9\u0370-\u03FF]|\^[A-Za-z0-9\u0370-\u03FF])"
+)
 
 
 def _anchor_box(x: float, y: float, w: float, h: float) -> Dict[str, Any]:
@@ -190,9 +215,9 @@ class ArchCanvas:
         )
         for token in ("ink", "muted", "accent", "accent2", "sky", "mint", "peach", "lavender"):
             line_hex = self._resolve_line_color(token)
-            self._register_marker(f"arrow-{token}", line_hex, marker_size=9.5)
+            self._register_marker(f"arrow-{token}", line_hex, marker_size=7.2)
 
-    def _register_marker(self, marker_id: str, hex_color: str, marker_size: float = 9.5) -> str:
+    def _register_marker(self, marker_id: str, hex_color: str, marker_size: float = 7.2) -> str:
         key = (hex_color.strip().upper(), round(marker_size, 1))
         if key in self._markers:
             return self._markers[key]
@@ -201,17 +226,17 @@ class ArchCanvas:
             f'<marker id="{marker_id}" viewBox="0 0 10 10" refX="7.8" refY="5.0" '
             f'markerUnits="userSpaceOnUse" markerWidth="{marker_size:.1f}" markerHeight="{marker_size:.1f}" '
             f'orient="auto-start-reverse">'
-            f'<path d="M 1.0 1.6 L 8.6 5.0 L 1.0 8.4 L 2.8 5.0 Z" fill="{escape(hex_color)}"/>'
+            f'<path d="M 1.0 1.8 L 8.6 5.0 L 1.0 8.2 L 2.8 5.0 Z" fill="{escape(hex_color)}"/>'
             f"</marker>"
         )
         return marker_id
 
-    def _ensure_marker(self, hex_color: str, marker_size: float = 9.5) -> str:
+    def _ensure_marker(self, hex_color: str, marker_size: float = 7.2) -> str:
         key = (hex_color.strip().upper(), round(marker_size, 1))
         if key in self._markers:
             return self._markers[key]
         slug = re.sub(r"[^A-Za-z0-9]+", "", hex_color.strip().lower()) or "custom"
-        sz_tag = f"-s{int(round(marker_size * 10))}" if abs(marker_size - 9.5) > 0.2 else ""
+        sz_tag = f"-s{int(round(marker_size * 10))}" if abs(marker_size - 7.2) > 0.2 else ""
         marker_id = f"arrow-c-{slug}{sz_tag}"
         return self._register_marker(marker_id, hex_color, marker_size=marker_size)
 
@@ -673,6 +698,64 @@ class ArchCanvas:
             "center": (cx, cy),
         }
 
+    def panel_box(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: Optional[str] = None,
+        role: str = "white",
+        stroke: Optional[str] = None,
+        rx: Optional[float] = None,
+        dashed: bool = False,
+        fill_opacity: float = 1.0,
+        shadow: bool = False,
+        title_pos: str = "top",
+        title_pt: float = 8.0,
+        layer: str = "containers",
+    ) -> Dict[str, Any]:
+        """Draw a container-layer backing card so internal sub-arrows stay visible on top."""
+        rx_val = self.theme.module_rx if rx is None else float(rx)
+        fill_hex = self.resolve_color(role)
+        stroke_hex = (
+            self.resolve_stroke(stroke)
+            if stroke is not None
+            else self.theme.strokes.get("mist", "#C4CBD4")
+        )
+        dash_attr = ' stroke-dasharray="5.0 3.5"' if dashed else ""
+        op_attr = "" if (fill_opacity >= 0.999 or fill_hex.lower() in ("none", "transparent")) else f' fill-opacity="{fill_opacity:.2f}"'
+        filt_attr = ' filter="url(#pill-shadow)"' if shadow else ""
+        stroke_attr = (
+            f' stroke="{escape(stroke_hex)}" stroke-width="1.05"{dash_attr}'
+            if stroke_hex.lower() != "none"
+            else ' stroke="none"'
+        )
+        cls_attr = ' class="stage-group-dashed"' if dashed else ' class="panel-box"'
+        self.add(
+            f'<rect{cls_attr} x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{h:.2f}" '
+            f'rx="{rx_val:.2f}" ry="{rx_val:.2f}" fill="{escape(fill_hex)}"{op_attr}{stroke_attr}{filt_attr}/>',
+            layer=layer,
+        )
+        if title:
+            title_px = title_pt * 2.0
+            pos = title_pos.strip().lower()
+            if pos in ("top-center", "center"):
+                tx, ty, anchor = x + w * 0.5, y + title_px + 2.5, "middle"
+            elif pos in ("bottom", "bottom-center"):
+                tx, ty, anchor = x + w * 0.5, y + h - 7.5, "middle"
+            elif pos == "bottom-left":
+                tx, ty, anchor = x + 11.0, y + h - 7.5, "start"
+            else:
+                tx, ty, anchor = x + 11.0, y + title_px + 2.5, "start"
+            self.add(
+                f'<text x="{tx:.2f}" y="{ty:.2f}" text-anchor="{anchor}" '
+                f'font-family="{escape(self.fonts["title"])}" font-size="{title_px:.2f}" '
+                f'font-weight="600" fill="{escape(self.theme.palette["ink"])}">{escape(title)}</text>',
+                layer="labels",
+            )
+        return _anchor_box(x, y, w, h)
+
     def stage_group(
         self,
         x: float,
@@ -681,42 +764,49 @@ class ArchCanvas:
         h: float,
         title: Optional[str] = None,
         repeat: Optional[str] = None,
-        fill: str = "surface",
+        fill: str = "none",
         stroke: Optional[str] = None,
         dashed: bool = True,
-        rx: float = 9.0,
+        rx: float = 7.0,
         title_pos: str = "top",
         title_pt: float = 8.0,
-        fill_opacity: float = 0.72,
+        fill_opacity: float = 0.65,
+        repeat_style: str = "inline_crimson",
+        repeat_pos: str = "auto",
         layer: str = "containers",
     ) -> Dict[str, Any]:
-        """Draw a rounded stage/module container with optional title and ×N repeat badge."""
+        """Draw an academic dashed/solid stage enclosure with optional title and ×N repeat marker."""
         fill_hex = self.resolve_color(fill)
         stroke_hex = (
             self.resolve_stroke(stroke)
             if stroke is not None
-            else self.theme.palette.get("stage_border", "#64748B")
+            else self.theme.palette.get("stage_border", "#525B66")
         )
-        dash_attr = ' stroke-dasharray="5.5 4.0"' if dashed else ""
+        dash_attr = ' stroke-dasharray="5.0 3.5"' if dashed else ""
         fill_op_attr = "" if fill_hex.lower() in ("none", "transparent") else f' fill-opacity="{fill_opacity:.2f}"'
+        cls_attr = ' class="stage-group-dashed"' if dashed else ' class="stage-group"'
         self.add(
-            f'<rect x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{h:.2f}" '
+            f'<rect{cls_attr} x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{h:.2f}" '
             f'rx="{rx:.2f}" ry="{rx:.2f}" fill="{escape(fill_hex)}"{fill_op_attr} '
-            f'stroke="{escape(stroke_hex)}" stroke-width="1.20"{dash_attr}/>',
+            f'stroke="{escape(stroke_hex)}" stroke-width="1.05"{dash_attr}/>',
             layer=layer,
         )
 
+        title_px = title_pt * 2.0
+        pos = title_pos.strip().lower()
+        title_right_edge = x
         if title:
-            title_px = title_pt * 2.0
-            pos = title_pos.strip().lower()
+            est_title_w = len(title) * title_px * 0.56
             if pos in ("top-center", "center"):
-                tx, ty, anchor = x + w * 0.5, y + title_px + 3.0, "middle"
+                tx, ty, anchor = x + w * 0.5, y + title_px + 2.5, "middle"
+                title_right_edge = tx + est_title_w * 0.5
             elif pos in ("bottom", "bottom-center"):
-                tx, ty, anchor = x + w * 0.5, y + h - 8.0, "middle"
+                tx, ty, anchor = x + w * 0.5, y + h - 7.5, "middle"
             elif pos == "bottom-left":
-                tx, ty, anchor = x + 12.0, y + h - 8.0, "start"
+                tx, ty, anchor = x + 11.0, y + h - 7.5, "start"
             else:
-                tx, ty, anchor = x + 12.0, y + title_px + 3.0, "start"
+                tx, ty, anchor = x + 11.0, y + title_px + 2.5, "start"
+                title_right_edge = tx + est_title_w
 
             self.add(
                 f'<text x="{tx:.2f}" y="{ty:.2f}" text-anchor="{anchor}" '
@@ -726,27 +816,55 @@ class ArchCanvas:
             )
 
         if repeat:
-            rep_pt = 6.8
+            rstyle = repeat_style.strip().lower()
+            if rstyle not in ("inline_crimson", "pill"):
+                raise ValueError(f"Invalid repeat_style {repeat_style!r}. Expected 'inline_crimson' or 'pill'.")
+            rpos = repeat_pos.strip().lower()
+            if rpos not in ("auto", "top-right", "bottom-right"):
+                raise ValueError(f"Invalid repeat_pos {repeat_pos!r}. Expected 'auto', 'top-right', or 'bottom-right'.")
+
+            rep_pt = 7.2 if rstyle == "inline_crimson" else 6.8
             rep_px = rep_pt * 2.0
-            pill_w = max(28.0, len(repeat) * rep_px * 0.62 + 12.0)
-            pill_h = rep_px + 6.0
-            px = x + w - pill_w - 8.0
-            py = y + 6.0
-            badge_rx = min(self.theme.module_rx, pill_h * 0.35)
-            badge_fill = self.theme.palette.get("sky", "#E0F2FE")
-            badge_stroke = self.theme.strokes.get("sky", "#60A5FA")
-            self.add(
-                f'<g class="stage-repeat">'
-                f'<rect x="{px:.2f}" y="{py:.2f}" width="{pill_w:.2f}" height="{pill_h:.2f}" '
-                f'rx="{badge_rx:.2f}" fill="{escape(badge_fill)}" '
-                f'stroke="{escape(badge_stroke)}" stroke-width="1.0"/>'
-                f'<text x="{px + pill_w * 0.5:.2f}" y="{py + pill_h * 0.5 + rep_px * 0.34:.2f}" '
-                f'text-anchor="middle" font-family="{escape(self.fonts["ui"])}" '
-                f'font-size="{rep_px:.2f}" font-weight="600" '
-                f'fill="{escape(self.theme.palette["ink"])}">{escape(repeat)}</text>'
-                f"</g>",
-                layer="labels",
-            )
+            rep_w = max(24.0, len(repeat) * rep_px * 0.62 + (4.0 if rstyle == "inline_crimson" else 12.0))
+            rep_h = rep_px + (2.0 if rstyle == "inline_crimson" else 6.0)
+
+            # Avoid horizontal collision with top/top-center title automatically.
+            if rpos == "auto":
+                top_collision = bool(title) and pos in ("top", "top-center", "center") and (
+                    title_right_edge + 12.0 > x + w - rep_w - 8.0
+                )
+                eff_rpos = "bottom-right" if top_collision else "top-right"
+            else:
+                eff_rpos = rpos
+
+            if rstyle == "inline_crimson":
+                crimson = self.theme.palette.get("accent2", "#B83B3A")
+                rx_tx = x + w - 8.0
+                ry_ty = (y + h - 7.5) if eff_rpos == "bottom-right" else (y + rep_px + 2.5)
+                self.add(
+                    f'<text class="stage-repeat" x="{rx_tx:.2f}" y="{ry_ty:.2f}" text-anchor="end" '
+                    f'font-family="{escape(self.fonts["math"])}" font-size="{rep_px:.2f}" '
+                    f'font-weight="700" font-style="italic" fill="{escape(crimson)}">{escape(repeat)}</text>',
+                    layer="labels",
+                )
+            else:
+                px = x + w - rep_w - 8.0
+                py = (y + h - rep_h - 6.0) if eff_rpos == "bottom-right" else (y + 6.0)
+                badge_rx = min(self.theme.module_rx, rep_h * 0.35)
+                badge_fill = self.theme.palette.get("sky", "#DCEAF7")
+                badge_stroke = self.theme.strokes.get("sky", "#7EA3C9")
+                self.add(
+                    f'<g class="stage-repeat">'
+                    f'<rect x="{px:.2f}" y="{py:.2f}" width="{rep_w:.2f}" height="{rep_h:.2f}" '
+                    f'rx="{badge_rx:.2f}" fill="{escape(badge_fill)}" '
+                    f'stroke="{escape(badge_stroke)}" stroke-width="0.95"/>'
+                    f'<text x="{px + rep_w * 0.5:.2f}" y="{py + rep_h * 0.5 + rep_px * 0.34:.2f}" '
+                    f'text-anchor="middle" font-family="{escape(self.fonts["ui"])}" '
+                    f'font-size="{rep_px:.2f}" font-weight="600" '
+                    f'fill="{escape(self.theme.palette["ink"])}">{escape(repeat)}</text>'
+                    f"</g>",
+                    layer="labels",
+                )
 
         return _anchor_box(x, y, w, h)
 
@@ -868,7 +986,7 @@ class ArchCanvas:
         eff_dash = preset["dash"] if dash is None else dash
 
         line_hex = self._resolve_line_color(eff_color)
-        marker_sz = 13.5 if eff_sw >= 3.0 else 9.5
+        marker_sz = 11.0 if eff_sw >= 2.8 else 7.2
         marker_id = self._ensure_marker(line_hex, marker_size=marker_sz) if (head or start_head) else None
         d, (mx, my) = self._build_arrow_path(points, curved=curved, corner_r=corner_r)
 
@@ -898,18 +1016,36 @@ class ArchCanvas:
             else:
                 self.label(lx, ly, label, font_pt=label_pt, color=lbl_color, halo=True, layer="labels")
 
+    def junction_dot(
+        self,
+        cx: float,
+        cy: float,
+        r: float = 2.6,
+        color: str = "ink",
+        layer: str = "connectors",
+    ) -> Dict[str, Any]:
+        """Draw a crisp solid T-junction branch dot on connector splits."""
+        fill_hex = self._resolve_line_color(color)
+        self.add(
+            f'<circle class="junction-dot" cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="{escape(fill_hex)}"/>',
+            layer=layer,
+        )
+        box = _anchor_box(cx - r, cy - r, r * 2.0, r * 2.0)
+        box["r"] = r
+        return box
+
     def op_node(
         self,
         cx: float,
         cy: float,
         symbol: str = "+",
-        r: float = 10.0,
+        r: float = 9.5,
         color: str = "ink",
         fill: str = "#FFFFFF",
-        stroke_width: float = 1.5,
+        stroke_width: float = 1.25,
         layer: str = "nodes",
     ) -> Dict[str, Any]:
-        """Draw a crisp circular math/fusion operator node (⊕, ⊗, ⊙, ©)."""
+        """Draw a crisp circular math/fusion operator node (⊕, ⊖, ⊗, ⊙, ©)."""
         stroke_hex = self._resolve_line_color(color)
         fill_hex = self.resolve_color(fill)
         parts = [
@@ -925,6 +1061,11 @@ class ArchCanvas:
                 f'<line x1="{cx - arm:.2f}" y1="{cy:.2f}" x2="{cx + arm:.2f}" y2="{cy:.2f}" '
                 f'stroke="{escape(stroke_hex)}" stroke-width="{stroke_width:.2f}" stroke-linecap="round"/>'
                 f'<line x1="{cx:.2f}" y1="{cy - arm:.2f}" x2="{cx:.2f}" y2="{cy + arm:.2f}" '
+                f'stroke="{escape(stroke_hex)}" stroke-width="{stroke_width:.2f}" stroke-linecap="round"/>'
+            )
+        elif sym in ("-", "−", "sub", "minus", "⊖"):
+            parts.append(
+                f'<line x1="{cx - arm:.2f}" y1="{cy:.2f}" x2="{cx + arm:.2f}" y2="{cy:.2f}" '
                 f'stroke="{escape(stroke_hex)}" stroke-width="{stroke_width:.2f}" stroke-linecap="round"/>'
             )
         elif sym in ("*", "x", "×", "mul", "⊗"):
@@ -957,7 +1098,7 @@ class ArchCanvas:
         y: float,
         x2: float,
         color: str = "muted",
-        stroke_width: float = 1.2,
+        stroke_width: float = 1.1,
         layer: str = "containers",
     ) -> None:
         """Draw a horizontal dash-dot section divider separating pipeline and zoom-ins."""
@@ -974,34 +1115,86 @@ class ArchCanvas:
         x: float = 0.0,
         y: float = 0.0,
         items: Sequence[Tuple[str, str]] = (),
-        gap: float = 92.0,
+        gap: float = 16.0,
         font_pt: float = 7.0,
-        icon_size: float = 16.0,
-        variant: str = "badge",
-        bg: Optional[str] = "surface",
+        icon_size: float = 15.0,
+        variant: str = "swatch",
+        bg: Optional[str] = "none",
         stroke: Optional[str] = "mist",
-        padding_x: float = 12.0,
-        padding_y: float = 6.0,
+        padding_x: float = 10.0,
+        padding_y: float = 5.0,
         align: str = "left",
         center_x: Optional[float] = None,
+        max_width: Optional[float] = None,
         layer: str = "labels",
     ) -> Dict[str, Any]:
-        """Draw a compact horizontal legend bar with optional left/center alignment."""
+        """Draw a clean academic horizontal legend strip (flat swatches + thin-line operators by default)."""
         align_key = align.strip().lower()
         if align_key not in ("left", "center"):
             raise ValueError(f"Invalid align {align!r}. Expected 'left' or 'center'.")
+        var_key = variant.strip().lower()
+        if var_key not in ("swatch", "outline", "badge"):
+            raise ValueError(f"Invalid variant {variant!r}. Expected 'swatch', 'outline', or 'badge'.")
         if not items:
             origin_x = center_x if center_x is not None else x
             return _anchor_box(origin_x, y, 0.0, 0.0)
 
         font_px = font_pt * 2.0
-        bar_h = max(icon_size, font_px) + padding_y * 2.0
+        row_h = max(icon_size, font_px)
+        row_gap = 6.0
 
-        slot_widths: List[float] = []
-        for _, text in items:
-            est_w = icon_size + 7.0 + len(text) * font_px * 0.56 + 14.0
-            slot_widths.append(max(gap, est_w))
-        total_w = padding_x * 2.0 + sum(slot_widths) - 14.0
+        # Compute per-item content width (symbol + text) and auto-compress gap or wrap rows to prevent overflow.
+        op_keys = {"+", "-", "−", "*", "x", "×", ".", "c", "add", "sub", "minus", "mul", "dot", "concat", "⊕", "⊖", "⊗", "⊙", "©"}
+        item_widths: List[float] = []
+        for raw_k, text in items:
+            nk = raw_k.strip().lower()
+            sym_w = icon_size if (nk in op_keys or nk in ICON_NAMES or nk in _STATUS_TO_ICON) else (icon_size + 3.0)
+            item_widths.append(sym_w + 5.5 + len(text) * font_px * 0.54)
+
+        avail_w = float(max_width) if max_width is not None else max(120.0, self.w - 16.0)
+        inner_avail = max(80.0, avail_w - padding_x * 2.0)
+        min_gap = 8.0
+        n_items = len(items)
+        raw_inner = sum(item_widths) + float(gap) * max(0, n_items - 1)
+        min_inner = sum(item_widths) + min_gap * max(0, n_items - 1)
+
+        if raw_inner <= inner_avail:
+            eff_gap = float(gap)
+            rows: List[List[int]] = [list(range(n_items))]
+        elif min_inner <= inner_avail and n_items > 1:
+            eff_gap = max(min_gap, (inner_avail - sum(item_widths)) / (n_items - 1))
+            rows = [list(range(n_items))]
+        else:
+            eff_gap = min(float(gap), 12.0)
+            greedy_rows: List[List[int]] = []
+            cur_row: List[int] = []
+            cur_w = 0.0
+            for idx, iw in enumerate(item_widths):
+                add_w = iw if not cur_row else (eff_gap + iw)
+                if cur_row and cur_w + add_w > inner_avail:
+                    greedy_rows.append(cur_row)
+                    cur_row = [idx]
+                    cur_w = iw
+                else:
+                    cur_row.append(idx)
+                    cur_w += add_w
+            if cur_row:
+                greedy_rows.append(cur_row)
+            rows = greedy_rows
+            if len(greedy_rows) == 2:
+                mid = (n_items + 1) // 2
+                r1, r2 = list(range(0, mid)), list(range(mid, n_items))
+                w1 = sum(item_widths[i] for i in r1) + eff_gap * max(0, len(r1) - 1)
+                w2 = sum(item_widths[i] for i in r2) + eff_gap * max(0, len(r2) - 1)
+                if w1 <= inner_avail and w2 <= inner_avail:
+                    rows = [r1, r2]
+
+        row_widths = [
+            sum(item_widths[i] for i in row) + eff_gap * max(0, len(row) - 1)
+            for row in rows
+        ]
+        total_w = padding_x * 2.0 + (max(row_widths) if row_widths else 0.0)
+        bar_h = padding_y * 2.0 + len(rows) * row_h + max(0, len(rows) - 1) * row_gap
 
         if center_x is not None:
             left_x = float(center_x) - total_w * 0.5
@@ -1010,44 +1203,103 @@ class ArchCanvas:
         else:
             left_x = float(x)
 
+        # Guard against overflowing viewBox [0, self.w]
+        if left_x < 6.0:
+            left_x = 6.0
+        if left_x + total_w > self.w - 6.0:
+            left_x = max(6.0, self.w - total_w - 6.0)
+
         if bg and bg.lower() not in ("none", "transparent"):
             bg_hex = self.resolve_color(bg)
-            st_hex = self.resolve_stroke(stroke) if stroke else self.theme.strokes.get("mist", "#CBD5E1")
-            bar_rx = min(self.theme.module_rx + 1.5, bar_h * 0.35)
+            st_hex = self.resolve_stroke(stroke) if stroke else self.theme.strokes.get("mist", "#C4CBD4")
+            bar_rx = min(self.theme.module_rx, bar_h * 0.30)
             self.add(
                 f'<rect x="{left_x:.2f}" y="{y:.2f}" width="{total_w:.2f}" height="{bar_h:.2f}" '
                 f'rx="{bar_rx:.2f}" fill="{escape(bg_hex)}" '
-                f'stroke="{escape(st_hex)}" stroke-width="0.95"/>',
+                f'stroke="{escape(st_hex)}" stroke-width="0.90"/>',
                 layer="containers",
             )
 
-        cy = y + bar_h * 0.5
-        cursor_x = left_x + padding_x
         ink_hex = self.theme.palette["ink"]
         parts: List[str] = []
 
-        for (key, text), slot_w in zip(items, slot_widths):
-            norm_key = _STATUS_TO_ICON.get(key.strip().lower(), key.strip().lower())
-            iy = cy - icon_size * 0.5
-            if norm_key in ICON_NAMES:
-                parts.append(render_icon(norm_key, cursor_x, iy, size=icon_size, variant=variant))
-            else:
-                sw_fill = self.resolve_color(key)
-                sw_stroke = self.resolve_stroke(key)
-                parts.append(
-                    f'<rect x="{cursor_x:.2f}" y="{iy + 1.0:.2f}" '
-                    f'width="{icon_size:.2f}" height="{icon_size - 2.0:.2f}" '
-                    f'rx="3.0" fill="{escape(sw_fill)}" stroke="{escape(sw_stroke)}" stroke-width="1.0"/>'
-                )
-
-            tx = cursor_x + icon_size + 6.5
-            ty = cy + font_px * 0.34
-            parts.append(
-                f'<text x="{tx:.2f}" y="{ty:.2f}" text-anchor="start" '
-                f'font-family="{escape(self.fonts["ui"])}" font-size="{font_px:.2f}" '
-                f'font-weight="500" fill="{escape(ink_hex)}">{escape(text)}</text>'
+        for r_idx, (row, row_w) in enumerate(zip(rows, row_widths)):
+            cy = y + padding_y + r_idx * (row_h + row_gap) + row_h * 0.5
+            cursor_x = (
+                left_x + padding_x
+                if len(rows) == 1
+                else left_x + (total_w - row_w) * 0.5
             )
-            cursor_x += slot_w
+            for item_idx in row:
+                key, text = items[item_idx]
+                iw = item_widths[item_idx]
+                raw_k = key.strip()
+                low_k = raw_k.lower()
+                norm_key = _STATUS_TO_ICON.get(low_k, low_k)
+                iy = cy - icon_size * 0.5
+
+                if low_k in op_keys and var_key != "badge":
+                    # Crisp thin-line academic operator circle (QuatPanNet / Pan-Mamba style)
+                    r_op = icon_size * 0.45
+                    ocx = cursor_x + r_op + 0.5
+                    arm = r_op * 0.50
+                    parts.append(
+                        f'<circle cx="{ocx:.2f}" cy="{cy:.2f}" r="{r_op:.2f}" '
+                        f'fill="#FFFFFF" stroke="{escape(ink_hex)}" stroke-width="1.15"/>'
+                    )
+                    if low_k in ("+", "add", "⊕"):
+                        parts.append(
+                            f'<line x1="{ocx - arm:.2f}" y1="{cy:.2f}" x2="{ocx + arm:.2f}" y2="{cy:.2f}" '
+                            f'stroke="{escape(ink_hex)}" stroke-width="1.15" stroke-linecap="round"/>'
+                            f'<line x1="{ocx:.2f}" y1="{cy - arm:.2f}" x2="{ocx:.2f}" y2="{cy + arm:.2f}" '
+                            f'stroke="{escape(ink_hex)}" stroke-width="1.15" stroke-linecap="round"/>'
+                        )
+                    elif low_k in ("-", "−", "sub", "minus", "⊖"):
+                        parts.append(
+                            f'<line x1="{ocx - arm:.2f}" y1="{cy:.2f}" x2="{ocx + arm:.2f}" y2="{cy:.2f}" '
+                            f'stroke="{escape(ink_hex)}" stroke-width="1.15" stroke-linecap="round"/>'
+                        )
+                    elif low_k in ("*", "x", "×", "mul", "⊗"):
+                        d = arm * 0.78
+                        parts.append(
+                            f'<line x1="{ocx - d:.2f}" y1="{cy - d:.2f}" x2="{ocx + d:.2f}" y2="{cy + d:.2f}" '
+                            f'stroke="{escape(ink_hex)}" stroke-width="1.15" stroke-linecap="round"/>'
+                            f'<line x1="{ocx + d:.2f}" y1="{cy - d:.2f}" x2="{ocx - d:.2f}" y2="{cy + d:.2f}" '
+                            f'stroke="{escape(ink_hex)}" stroke-width="1.15" stroke-linecap="round"/>'
+                        )
+                    elif low_k in (".", "dot", "⊙"):
+                        parts.append(f'<circle cx="{ocx:.2f}" cy="{cy:.2f}" r="{max(1.8, r_op * 0.30):.2f}" fill="{escape(ink_hex)}"/>')
+                    else:
+                        parts.append(
+                            f'<text x="{ocx:.2f}" y="{cy + 4.1:.2f}" text-anchor="middle" '
+                            f'font-family="{escape(self.fonts["ui"])}" font-size="12.0" '
+                            f'font-weight="600" fill="{escape(ink_hex)}">C</text>'
+                        )
+                    sym_w = icon_size
+                elif norm_key in ICON_NAMES:
+                    icon_var = "badge" if var_key == "badge" else "outline"
+                    parts.append(render_icon(norm_key, cursor_x, iy, size=icon_size, variant=icon_var))
+                    sym_w = icon_size
+                else:
+                    sw_fill = self.resolve_color(key)
+                    sw_stroke = self.resolve_stroke(key) if self.theme.module_stroke_mode != "none" else "none"
+                    sw_attr = f' stroke="{escape(sw_stroke)}" stroke-width="0.9"' if sw_stroke != "none" else ' stroke="none"'
+                    sw_w = icon_size + 3.0
+                    parts.append(
+                        f'<rect x="{cursor_x:.2f}" y="{iy + 2.0:.2f}" '
+                        f'width="{sw_w:.2f}" height="{icon_size - 4.0:.2f}" '
+                        f'rx="2.5" fill="{escape(sw_fill)}"{sw_attr}/>'
+                    )
+                    sym_w = sw_w
+
+                tx = cursor_x + sym_w + 5.5
+                ty = cy + font_px * 0.34
+                parts.append(
+                    f'<text x="{tx:.2f}" y="{ty:.2f}" text-anchor="start" '
+                    f'font-family="{escape(self.fonts["ui"])}" font-size="{font_px:.2f}" '
+                    f'font-weight="500" fill="{escape(ink_hex)}">{escape(text)}</text>'
+                )
+                cursor_x += iw + eff_gap
 
         self.add(f'<g class="legend-bar">{"".join(parts)}</g>', layer=layer)
         return _anchor_box(left_x, y, total_w, bar_h)
