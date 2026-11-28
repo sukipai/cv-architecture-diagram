@@ -150,6 +150,96 @@ class TestEndToEndStrictRender(unittest.TestCase):
         ):
             self.assertFalse((B.EXAMPLES_DIR / forbidden).exists(), f"Synthetic mockup still exists: {forbidden}")
 
+    def test_cv_ops_reference_styles_and_rich_math_e2e(self):
+        from canvas import ArchCanvas
+        import cv_ops as CV
+        from render_and_audit import audit_svg, render_pdf_and_png
+        from themes import STYLE_PRESETS
+
+        self.assertEqual(set(STYLE_PRESETS.keys()), {"classic_ink", "tinted_crisp", "white_card", "soft_pill"})
+
+        scene = CV.synthesize_test_scene(96, seed=11)
+        mods = CV.derive_pan_lrms_hrms(scene, ratio=4)
+        fft_rgb = CV.compute_fft_spectrum(scene, cmap="viridis")
+        dwt = CV.compute_wavelet_subbands(scene)
+        hp = CV.compute_highpass_residual(scene, mode="edge_dark")
+        heat = CV.compute_feature_heatmap(scene)
+
+        self.assertEqual(mods["pan"].shape, (96, 96, 3))
+        self.assertEqual(fft_rgb.shape, (96, 96, 3))
+        self.assertEqual(dwt["composite"].shape, (96, 96, 3))
+        self.assertEqual(hp.shape, (96, 96, 3))
+        self.assertEqual(heat.shape, (96, 96, 3))
+
+        c = ArchCanvas(
+            venue="tgrs",
+            layout="double",
+            height_pt=210.0,
+            style="classic_ink",
+            palette={"custom_mint": "#DDF0E2"},
+        )
+        slab = CV.perspective_image_slab(c, 26, 46, 62, 62, mods["lrms"], slices=4, label="L^U", math_caption=True)
+        tile = CV.real_image_tile(c, 130, 44, 58, 58, hp, inline_tag="x_H", label="FFT/HP")
+        stk = c.layer_stack(
+            224,
+            40,
+            [("LayerNorm", "lavender"), ("SiLU", "custom_mint"), ("Conv 3×3", "mist")],
+            strip_w=24,
+            strip_h=72,
+            gap=3.5,
+            spine=True,
+        )
+        tab = c.tabbed_group(
+            335,
+            28,
+            310,
+            150,
+            "Frequency-Guided Block (FGMB)",
+            role="peach",
+            tab_style="floating_pill",
+            italic_title=True,
+            shadow_tab=True,
+        )
+        pgrid = CV.render_numbered_patch_grid(c, 352, 54, 62, 62, scene, rows=4, cols=4, label=r"\hat{x}_H")
+        deform = CV.deformable_sampling_inset(c, 434, 54, 62, 62, mods["lms"], mode="rotated")
+        eq = CV.rich_math(
+            c,
+            514,
+            54,
+            118,
+            62,
+            [
+                r"\bar{A}, \bar{B} = \exp(\Delta A)",
+                r"y_i = (C + \color{#C92A2A}{F})h_i + \frac{1}{N}Dx_i",
+            ],
+            font_pt=6.8,
+            bg="#F4F5F7",
+            border="#14171A",
+        )
+        c.arrow([slab["right"], tile["left"]])
+        c.arrow([tile["right"], stk["left"]])
+        c.arrow([pgrid["right"], deform["left"]])
+        c.arrow([deform["right"], eq["left"]])
+
+        root = ET.fromstring(c.to_svg())
+        rep_static = audit_svg(root, width_pt=c.width_pt, de_ai=True)
+        self.assertTrue(rep_static["passed"], f"Static audit failed: {rep_static['warnings']}")
+        self.assertGreaterEqual(rep_static["real_image_count"], 4)
+        self.assertEqual(rep_static["layer_stack_count"], 1)
+
+        with tempfile.TemporaryDirectory(prefix="cv_ops_e2e_") as tmp:
+            tmp_dir = Path(tmp)
+            svg_p = tmp_dir / "tgrs_craft.svg"
+            pdf_p = tmp_dir / "tgrs_craft.pdf"
+            png_p = tmp_dir / "tgrs_craft.png"
+            c.save(svg_p)
+            rep_pdf = render_pdf_and_png(svg_p, pdf_p, png_p, width_pt=c.width_pt, dpi=200, de_ai=True)
+            self.assertTrue(rep_pdf["passed"], f"PDF render audit failed: {rep_pdf['warnings']}")
+            pages, pw, ph = _read_pdfinfo_size_and_pages(pdf_p)
+            self.assertEqual(pages, 1)
+            self.assertAlmostEqual(pw, 515.5, delta=1.0)
+            self.assertAlmostEqual(ph, 210.0, delta=1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

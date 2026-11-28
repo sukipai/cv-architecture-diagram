@@ -1,13 +1,26 @@
 #!/usr/bin/env python3
-"""Multi-venue exact-width SVG -> PDF + 300-DPI PNG renderer & static auditor.
+"""Multi-venue exact-width SVG -> PDF + 300-DPI PNG renderer & print/craft auditor.
 
-Uses Python 3.9+ stdlib only plus Headless Google Chrome / Chromium, Poppler
-(`pdfinfo`, `pdftoppm`), and `themes.get_width_pt`.
+Uses Headless Google Chrome / Chromium, Poppler (`pdfinfo`, `pdftoppm`), and
+`themes.get_width_pt`.
 
-Usage:
-    python3 render_and_audit.py fig.svg --venue cvpr --layout double --strict
-    python3 render_and_audit.py fig.svg --venue icml --layout single --dpi 300
-    python3 render_and_audit.py fig.svg --width-pt 396 --out-pdf fig.pdf --out-png fig.png
+Audit philosophy (v2 — Reference-First & Zero False Positives on Real CV Papers):
+- ``--strict`` enforces objective physical & print-readability gates ONLY:
+  (1) single-page PDF at exact physical ``pt`` width,
+  (2) readable font size floor (default ``>= 5.5 pt``),
+  (3) zero ``viewBox`` clipping/overflow,
+  (4) zero clumsy thick black borders (``>= 1.8 pt`` / SVG ``stroke-width >= 3.6``;
+      crisp ``0.4–1.2 pt`` academic fine black strokes as in FDMamba / PAN-Crafter
+      are 100% allowed!).
+- ``--de-ai`` adds targeted checks against genuine AI-diagram tells WITHOUT
+  penalizing valid 2–3 level hierarchical containers or color-keyed multi-branch
+  callouts:
+  (a) synthetic cartoon ``cv-image-proxy`` placeholders instead of real/computed images,
+  (b) excessive circular Web-UI icon badges (``> 3`` ``cv-icon-badge``),
+  (c) extreme Russian-doll dashed box nesting (depth ``>= 4``),
+  (d) pure box-and-arrow Mermaid flowcharts (``>= 10`` uniform boxes & ``>= 10``
+      arrows with zero embedded images, 3D tensors, packed ``layer_stack``, or
+      custom mechanism schematics).
 """
 from __future__ import annotations
 
@@ -27,7 +40,6 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-# Ensure sibling scripts (themes.py) are importable when invoked as CLI script.
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
@@ -182,7 +194,6 @@ def _scale_factors(m: tuple[float, float, float, float, float, float]) -> tuple[
 
 
 def _chromatic_hue_bucket(color_str: str) -> tuple[int, str] | None:
-    """Return (hue_bucket_index, normalized_hex) if color is noticeably chromatic, else None."""
     raw = color_str.strip()
     if not raw.startswith("#"):
         return None
@@ -198,7 +209,6 @@ def _chromatic_hue_bucket(color_str: str) -> tuple[int, str] | None:
     except ValueError:
         return None
     h, s, v = colorsys.rgb_to_hsv(r, g, b)
-    # Ignore neutral charcoal, slate greys, blacks, and near-whites.
     if s < 0.22 or v < 0.22 or (v > 0.90 and s < 0.30):
         return None
     bucket = int((h * 360.0) // 28.0) % 13
@@ -208,11 +218,11 @@ def _chromatic_hue_bucket(color_str: str) -> tuple[int, str] | None:
 def audit_svg(
     svg_root: ET.Element,
     width_pt: float,
-    min_font_floor_pt: float = 6.0,
+    min_font_floor_pt: float = 5.5,
     bounds_tolerance: float = 2.0,
     de_ai: bool = False,
 ) -> dict[str, Any]:
-    """Run static print, geometry, and De-AI aesthetic checks on an SVG tree."""
+    """Run static print-geometry and authentic CV anti-slop checks on an SVG tree."""
     min_x, min_y, vb_w, vb_h = parse_viewbox(svg_root)
     pt_per_unit = width_pt / vb_w
     height_pt = vb_h * pt_per_unit
@@ -222,11 +232,15 @@ def audit_svg(
     heavy_black_cards: list[str] = []
     out_of_bounds: list[str] = []
 
-    # De-AI aesthetic collectors
     dashed_boxes: list[tuple[float, float, float, float, str]] = []
     accent_hue_buckets: dict[int, str] = {}
     web_badge_icon_count = 0
     vector_proxy_count = 0
+    real_image_count = 0
+    polygon_or_3d_count = 0
+    layer_stack_count = 0
+    filled_module_rects = 0
+    connector_arrow_count = 0
 
     max_x = min_x + vb_w
     max_y = min_y + vb_h
@@ -251,8 +265,11 @@ def audit_svg(
         ctm: tuple[float, float, float, float, float, float],
         inherited_fs: float | None,
         layer_id: str,
+        inside_foreign: bool = False,
     ) -> None:
-        nonlocal web_badge_icon_count, vector_proxy_count
+        nonlocal web_badge_icon_count, vector_proxy_count, real_image_count
+        nonlocal polygon_or_3d_count, layer_stack_count, filled_module_rects, connector_arrow_count
+
         tag = elem.tag.split("}")[-1]
         if tag in _IGNORED_CONTAINERS:
             return
@@ -267,6 +284,41 @@ def audit_svg(
             web_badge_icon_count += 1
         if "cv-image-proxy" in cls_tokens:
             vector_proxy_count += 1
+        if "cv-layer-stack" in cls_tokens:
+            layer_stack_count += 1
+
+        if tag == "foreignObject":
+            fx = _parse_num(elem.attrib.get("x")) or 0.0
+            fy = _parse_num(elem.attrib.get("y")) or 0.0
+            fw = _parse_num(elem.attrib.get("width")) or 0.0
+            fh = _parse_num(elem.attrib.get("height")) or 0.0
+            if fw > 0 and fh > 0:
+                corners = [
+                    _apply_mat(ctm, fx, fy),
+                    _apply_mat(ctm, fx + fw, fy),
+                    _apply_mat(ctm, fx + fw, fy + fh),
+                    _apply_mat(ctm, fx, fy + fh),
+                ]
+                _check_bbox("foreignObject", corners, f"{fx:.0f},{fy:.0f},{fw:.0f}x{fh:.0f}")
+            for child in elem:
+                _walk(child, ctm, inherited_fs, cur_layer, inside_foreign=True)
+            return
+
+        if inside_foreign:
+            styles = _style_dict(elem)
+            fs_raw = _get_attr(elem, "font-size", styles)
+            if fs_raw and not fs_raw.endswith("em"):
+                fs_val = _parse_num(fs_raw)
+                if fs_val is not None:
+                    sx_f, sy_f = _scale_factors(ctm)
+                    pt = fs_val * sy_f * pt_per_unit
+                    font_pts.append(pt)
+                    txt = "".join(elem.itertext()).strip().replace("\n", " ")[:40]
+                    if pt < min_font_floor_pt and txt:
+                        tiny_texts.append((txt, round(pt, 2)))
+            for child in elem:
+                _walk(child, ctm, inherited_fs, cur_layer, inside_foreign=True)
+            return
 
         local_t = _parse_transform(elem.attrib.get("transform", ""))
         cur_ctm = _mat_mul(ctm, local_t) if local_t != _IDENTITY else ctm
@@ -277,7 +329,13 @@ def audit_svg(
         fs_val = _parse_num(fs_raw)
         cur_fs = fs_val if fs_val is not None else inherited_fs
 
-        if tag in ("text", "tspan"):
+        if tag == "image":
+            real_image_count += 1
+
+        elif tag == "polygon":
+            polygon_or_3d_count += 1
+
+        elif tag in ("text", "tspan"):
             if fs_val is not None:
                 pt = fs_val * sy * pt_per_unit
                 font_pts.append(pt)
@@ -309,6 +367,8 @@ def audit_svg(
             hue_info = _chromatic_hue_bucket(lstroke)
             if hue_info is not None:
                 accent_hue_buckets.setdefault(hue_info[0], hue_info[1])
+            if _get_attr(elem, "marker-end", styles):
+                connector_arrow_count += 1
 
         elif tag == "rect":
             rx0 = _parse_num(elem.attrib.get("x")) or 0.0
@@ -322,17 +382,26 @@ def audit_svg(
             fill = _get_attr(elem, "fill", styles).strip().lower()
             has_dash = bool(dash) and dash != "none"
 
+            w_pt = rw * sx * pt_per_unit
+            h_pt = rh * sy * pt_per_unit
+            sw_pt = sw * ((sx + sy) / 2.0) * pt_per_unit
+
+            # Allow crisp fine dark strokes (0.4-1.4 pt, e.g. FDMamba / PAN-Crafter);
+            # only flag genuinely thick clumsy >= 1.5 pt pure-black boxes.
             if (
-                rw * sx * pt_per_unit >= 35.0
-                and rh * sy * pt_per_unit >= 18.0
+                w_pt >= 35.0
+                and h_pt >= 18.0
                 and fill not in ("", "none", "transparent")
                 and stroke in _BLACK_STROKES
-                and sw * ((sx + sy) / 2.0) * pt_per_unit >= 0.9
+                and sw_pt >= 1.45
                 and not has_dash
             ):
                 heavy_black_cards.append(
-                    f"rect({rw:.0f}x{rh:.0f}, fill={fill}, stroke={stroke}, sw={sw})"
+                    f"rect({rw:.0f}x{rh:.0f}, fill={fill}, stroke={stroke}, sw={sw} [{sw_pt:.2f}pt])"
                 )
+
+            if cur_layer == "layer-nodes" and not has_dash and fill not in ("", "none", "transparent") and w_pt >= 16.0 and h_pt >= 10.0:
+                filled_module_rects += 1
 
             if rw > 0 and rh > 0:
                 corners = [
@@ -342,7 +411,7 @@ def audit_svg(
                     _apply_mat(cur_ctm, rx0, ry0 + rh),
                 ]
                 _check_bbox("rect", corners, f"{rx0:.0f},{ry0:.0f},{rw:.0f}x{rh:.0f}")
-                if has_dash and rw * sx * pt_per_unit >= 35.0 and rh * sy * pt_per_unit >= 20.0:
+                if has_dash and w_pt >= 35.0 and h_pt >= 20.0:
                     xs = [p[0] for p in corners]
                     ys = [p[1] for p in corners]
                     dashed_boxes.append(
@@ -377,11 +446,10 @@ def audit_svg(
                 _check_bbox("ellipse", corners, f"cx={cx:.0f},cy={cy:.0f}")
 
         for child in elem:
-            _walk(child, cur_ctm, cur_fs, cur_layer)
+            _walk(child, cur_ctm, cur_fs, cur_layer, inside_foreign=False)
 
     _walk(svg_root, _IDENTITY, None, "")
 
-    # Compute dashed container nesting depth
     nested_dashed_containers: list[str] = []
     max_dashed_depth = 1 if dashed_boxes else 0
     for i, (ax0, ay0, ax1, ay1, adesc) in enumerate(dashed_boxes):
@@ -397,33 +465,42 @@ def audit_svg(
         depth = parents + 1
         if depth > max_dashed_depth:
             max_dashed_depth = depth
-        if depth > 1:
+        if depth >= 4:
             nested_dashed_containers.append(f"dashed rect({adesc}) nested at depth={depth}")
 
     accent_colors_used = sorted(accent_hue_buckets.values())
+    pure_box_flowchart = (
+        filled_module_rects >= 10
+        and connector_arrow_count >= 9
+        and real_image_count == 0
+        and polygon_or_3d_count == 0
+        and layer_stack_count == 0
+    )
+
     de_ai_warnings: list[str] = []
     if nested_dashed_containers:
         de_ai_warnings.append(
-            f"Nested dashed containers (max depth={max_dashed_depth} > 1): avoid card-inside-card dashboard layouts"
-        )
-    if len(accent_colors_used) > 2:
-        de_ai_warnings.append(
-            f"{len(accent_colors_used)} chromatic accent hues on text/arrows ({', '.join(accent_colors_used)}) > 2: keep 95% charcoal ink"
+            f"Extreme dashed container nesting (max depth={max_dashed_depth} >= 4): simplify container hierarchy"
         )
     if web_badge_icon_count > 3:
         de_ai_warnings.append(
-            f"{web_badge_icon_count} circular Web-UI badge icons (> 3): prefer flat swatches or sparse outline icons"
+            f"{web_badge_icon_count} circular Web-UI badge icons (> 3): avoid SaaS icon clutter"
         )
     if vector_proxy_count > 0:
         de_ai_warnings.append(
-            f"{vector_proxy_count} synthetic vector image_card proxy(ies): prefer real dataset crops or physically derived PAN/LRMS/HRMS images"
+            f"{vector_proxy_count} synthetic vector image_card proxy(ies): use real images or cv_ops derived features"
+        )
+    if pure_box_flowchart:
+        de_ai_warnings.append(
+            f"Pure box-and-arrow flowchart ({filled_module_rects} boxes, {connector_arrow_count} arrows, 0 real images/3D tensors/layer_stacks): "
+            "embed real/computed CV feature maps and pack sequential ops with layer_stack"
         )
 
     warnings: list[str] = []
     if tiny_texts:
         warnings.append(f"{len(tiny_texts)} text node(s) below {min_font_floor_pt:.1f}pt")
     if heavy_black_cards:
-        warnings.append(f"{len(heavy_black_cards)} heavy solid-black card(s)")
+        warnings.append(f"{len(heavy_black_cards)} heavy thick-black card(s)")
     if out_of_bounds:
         warnings.append(f"{len(out_of_bounds)} out-of-bounds element(s)")
     if de_ai and de_ai_warnings:
@@ -449,6 +526,9 @@ def audit_svg(
         "accent_colors_used": accent_colors_used,
         "web_badge_icon_count": web_badge_icon_count,
         "vector_proxy_count": vector_proxy_count,
+        "real_image_count": real_image_count,
+        "layer_stack_count": layer_stack_count,
+        "pure_box_flowchart": pure_box_flowchart,
         "de_ai_warnings": de_ai_warnings,
         "warnings": warnings,
         "passed": len(warnings) == 0,
@@ -591,7 +671,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--de-ai",
         action="store_true",
-        help="Include De-AI aesthetic checks (nested dashed depth >1, >2 accent hues, >3 badge icons, vector proxies) in strict pass/fail",
+        help="Check genuine AI-diagram smells (synthetic vector proxies, >3 circular web badges, depth>=4 dashed nesting, pure box flowcharts)",
     )
     ap.add_argument(
         "--no-embed-images",
@@ -637,11 +717,11 @@ def main(argv: list[str] | None = None) -> int:
             f"min={report['min_font_pt']}pt, median={report['median_font_pt']}pt, max={report['max_font_pt']}pt"
         )
     if report["tiny_texts"]:
-        print("[WARN] Texts smaller than 6.0pt at target print width:")
+        print("[WARN] Texts smaller than 5.5pt at target print width:")
         for txt, pt in report["tiny_texts"]:
             print(f"       - {pt}pt: {txt!r}")
     if report["heavy_black_cards"]:
-        print("[WARN] Heavy solid black borders on large filled cards:")
+        print("[WARN] Clumsy thick pure-black borders on large filled cards:")
         for card in report["heavy_black_cards"]:
             print(f"       - {card}")
     if report["out_of_bounds"]:

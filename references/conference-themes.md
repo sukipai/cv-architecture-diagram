@@ -1,12 +1,14 @@
-# Multi-Conference & Journal Themes & Exact Print Geometry
+# Exact Venue Print Geometry & Reference-Driven Style System
 
-Every venue theme in `scripts/themes.py` locks exact physical LaTeX text/column widths at a fixed coordinate ratio of **`2 SVG units = 1 CSS/PDF pt`** (`1 in = 72 pt`, `1 cm = 28.3465 pt`) and enforces a **hand-crafted Illustrator/PPT academic aesthetic** across all **8 venues** (**CVPR, ICCV, ECCV, NeurIPS, ICML, ICLR, IEEE TPAMI, IEEE TGRS**).
+`scripts/themes.py` cleanly decouples **exact physical LaTeX print width (`venue` + `layout`)** from **visual styling (`style` + custom reference overrides)**.
+
+> **Golden Rule:** Let `venue` set the physical `pt` width, and let your **chosen reference paper figure** dictate strokes, fonts, corner radii, container hierarchy, and colors. Never force one homogenized palette onto every paper.
 
 ---
 
-## 1. Exact Physical Print Geometry (8 Venues)
+## 1. Exact Physical Print Geometry (8 Venues, `2 SVG units = 1 pt`)
 
-Never approximate column widths or substitute CVPR (`495 pt`) for ICML (`486 pt`) or IEEE Transactions (`515.5 pt`). Set `venue` and `layout` directly on `ArchCanvas(venue=..., layout=..., height_pt=...)`.
+Set `venue` and `layout` on `ArchCanvas(venue=..., layout=..., height_pt=...)` so the exported PDF drops into LaTeX `\includegraphics[width=\textwidth]{...}` at `100%` scale with zero font distortion:
 
 | `venue` | Supported `layout` Keys | Exact Print Width (`pt`) | Physical Width | SVG `viewBox` Width (`2×pt`) | Default `layout` | Accepted Aliases |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
@@ -19,89 +21,52 @@ Never approximate column widths or substitute CVPR (`495 pt`) for ICML (`486 pt`
 | **`tpami`** | `double` / `single` | `515.5` / `252.0` | `7.16 in` / `3.50 in` | `1031.0` / `504.0` | `double` | `full→double`, `half→single` |
 | **`tgrs`** | `double` / `single` | `515.5` / `252.0` | `7.16 in` / `3.50 in` | `1031.0` / `504.0` | `double` | `full→double`, `half→single` |
 
-*(For **IEEE TIP**, **IJCV**, or **Information Fusion**, use `tpami` for IEEE 2-column `515.5 pt` print layouts or `cvpr`/`tgrs` when matching soft pastel fusion aesthetics.)*
+*(For **IEEE TIP**, **IJCV**, or **Information Fusion**, use `tpami`/`tgrs` for `515.5 pt` 2-column IEEE width.)*
 
 ---
 
-## 2. Hand-Crafted Academic Baseline (All 8 Venues)
+## 2. Reference-Driven Craft Presets (`style=...`)
 
-Calibrated directly against top 2022–2026 author-drawn figures in `references/examples/PAPERS_GALLERY.md`:
-- **Pure-White Canvas & Flat Shadows Off by Default (`shadow_enabled=False`):** Avoids Tailwind/Figma floating dashboard cards; use subtle shadows only when explicitly warranted on a single focal card (`white_card=True` or `shadow=True`).
-- **95% Dark Charcoal Ink (`#1F2328`) + ≤ 2 Muted Accents:** All text, equations, and flow arrows default to `#1F2328` (`stroke_width=1.25`, `marker_size=7.2`). Bright Tailwind neon blues/oranges/purples are replaced with restrained academic ink tones (`#335C81`, `#B83B3A`, `#2B628C`, `#3F4B8E`).
-- **Crisp Illustrator/PPT Corner Geometry (`module_rx = 4.5–6.0`):** Tight academic rounding (`4.5–6.0` SVG units = `2.25–3.0 pt`; `stage_group` `rx=7.0`, `fill="none"`).
-- **Zero Pure-Black `#000000` Card Outlines:** Large filled module cards NEVER take heavy pure-black solid strokes (flagged by `render_and_audit.py --strict`).
+Instead of letting `venue` force a generic house style, inspect your primary reference figure first and pick the closest craft preset—then pass sampled hex overrides (`palette={...}`, `strokes={...}`, `font_mode="serif"|"sans"`, `module_rx=...`):
 
----
+```python
+c = ArchCanvas(
+    venue="cvpr",             # Locks 495.0 pt physical width ONLY
+    layout="double",
+    height_pt=265.0,
+    style="classic_ink",      # Clones FDMamba / PAN-Crafter crisp dark ink + serif style!
+    palette={"hero_blue": "#DCEBFA", "mat_cream": "#FFF9EB"},
+    strokes={"hero_blue": "#1D5FA7"},
+)
+```
 
-## 3. Per-Venue Visual Identity & Hex Palettes
+### Preset 1: `"classic_ink"` — Crisp Fine Dark Borders + Serif Typography
+- **Matches Real Papers:** `FDMamba` (IEEE TGRS 2026), `PAN-Crafter` (ICCV 2025), `DDIF` (InfoFusion 2024), `WFANet` (AAAI 2025).
+- **Visual DNA:** Crisp `1.05` SVG unit (`~0.52 pt`) dark charcoal/black (`#14171A`) borders on every pastel pill (`stroke_mode="ink"`), tighter Illustrator corners (`module_rx=3.6`), and `Times New Roman` / `STIXGeneral` serif labels across both headings and modules. Eliminates washed-out web-card softness immediately.
 
-### `cvpr` — Soft Morandi Borderless
-- **Geometry & Border:** `module_rx=6.0`, `module_stroke_mode="none"`, `module_stroke_width=0.0`, `shadow_enabled=False`.
-- **Visual Character:** Borderless soft pastel pills on crisp white background (`ScaleFormer`, `Pan-Mamba` style); dashed `#525B66` outer stage groups (`fill="none"`, inline crimson `×N`). Supports `white_card=True` for `ARNet`-style white cards with tinted strokes.
-- **Core Palette:**
-  - `sky #DCEAF7` | `butter #FDF2D0` | `mint #E1F1E4` | `blush #FBE8ED` | `lavender #ECE7F8` | `peach #FCE8D5` | `mist #F2F4F7` | `surface #F8F9FB`
-  - `ink #1F2328` | `muted #5C6470` | `accent #335C81` | `accent2 #B83B3A`
+### Preset 2: `"tinted_crisp"` — Saturated Tone-on-Tone Borders + Subtle Elevation
+- **Matches Real Papers:** `S2BNet` (SDMSPan Lab), `OTFM` (ICCV 2025), `QuatPanNet` (ICCV 2025), `GSPan`.
+- **Visual DNA:** Distinct colored strokes (`1.20` width, e.g., `#C93B4B` crimson on blush `#FBE5EA`, `#3A72B8` royal blue on `#E4EFFC`), subtle card drop-shadow (`shadow_enabled=True`), `module_rx=4.8`, serif typography (switchable via `font_mode="sans"`), ideal with `c.tabbed_group(..., tab_style="floating_pill")`.
 
-### `iccv` — Crisp Tinted-Border Multi-Stream
-- **Geometry & Border:** `module_rx=5.5`, `module_stroke_mode="tinted"`, `module_stroke_width=1.05`, `shadow_enabled=False`.
-- **Visual Character:** Restrained tone-on-tone tinted borders separating dual-stream spatial/frequency branches (`SAM`, `ControlNet`, `OTFM`, `PAN-Crafter` clarity).
-- **Core Palette (`fill / stroke`):**
-  - `sky #EAF3FC / #6B9BD2` | `peach #FDF1E6 / #D48455` | `mint #E9F5EE / #5CA37E` | `lavender #F1ECFA / #8E7CC3` | `blush #FBF0F4 / #C87A98` | `butter #FDF7E2 / #C7A144` | `mist #F2F4F7 / #9CA5B1`
-  - `ink #1F2328` | `muted #5C6470` | `accent #2E5B88` | `accent2 #B84A2E`
+### Preset 3: `"white_card"` — Crisp White Enclosures + Semantic Colored Outlines
+- **Matches Real Papers:** `ARNet` (CVPR 2025), `TOP` (2026), `PanBase` (KAIST VICLab).
+- **Visual DNA:** `#FFFFFF` module cards outlined in semantic coral/sky/teal (`1.35` stroke width) with delicate shadow and high whitespace clarity.
 
-### `eccv` — Compact LNCS Editorial
-- **Geometry & Border:** `module_rx=5.0`, `module_stroke_mode="tinted"`, `module_stroke_width=0.95`, `shadow_enabled=False`.
-- **Visual Character:** Calibrated for LNCS's narrower `345.8 pt` full-page width (`MambaIR` style). Favors compact rotated capsules (`vertical=True`) and clean top/bottom splits.
-- **Core Palette (`fill / stroke`):**
-  - `sky #E3EEF9 / #79A3CC` | `butter #FBF3DC / #CCA958` | `mint #E4F2EB / #6CAD8E` | `lavender #EEEAF6 / #9C8BC0` | `peach #F9EAE0 / #CC8E68` | `blush #F8E6EC / #C88299` | `mist #F1F5F8 / #9AA8B8`
-  - `ink #1F2328` | `muted #5A6577` | `accent #2B608C` | `accent2 #B5522B`
-
-### `neurips` — Modern Neutral Canvas + Hero Accent
-- **Geometry & Border:** `module_rx=5.5`, `module_stroke_mode="neutral_hero"`, `module_stroke_width=1.0`, `shadow_enabled=False`.
-- **Visual Character:** High-contrast storytelling (`OSEDiff`, `VAR` style). Standard baseline modules automatically render as crisp neutral off-white cards (`#F8FAFC` / `#C4CBD4`), while proposed core modules (`hero=True` or `role in ("primary", "accent", "accent2")`) stand out in restrained academic indigo or warm terracotta.
-- **Core Palette (`fill / stroke`):**
-  - Neutral baseline: `neutral #F8FAFC / #C4CBD4`
-  - `primary #E0E7FF / #4A5899` | `peach #FFEDD5 / #C05A2B` | `mint #E4F4EA / #468362` | `sky #E3F0FA / #3E7BA8` | `lavender #ECE8F9 / #6F59A8` | `blush #F9E8F0 / #AE4B73` | `butter #FCF6D8 / #B58E2D`
-  - `ink #1F2328` | `muted #5C6470` | `accent #3F4B8E` | `accent2 #C05A2B`
-
-### `icml` — Modern Scientific Cool-Slate
-- **Geometry & Border:** `module_rx=5.0`, `module_stroke_mode="tinted"`, `module_stroke_width=1.05`, `shadow_enabled=False`.
-- **Visual Character:** Serene ice-blue, sage-mint, soft lavender, and slate-mist cards (`BLIP-2`, `SD3/MM-DiT`, `Vim` clarity) with `1.05px` tone-on-tone borders and **Okabe-Ito colorblind-safe accents** (`#0072B2`, `#D55E00`).
-- **Core Palette (`fill / stroke`):**
-  - `sky #E6F2FA / #3B82B6` | `mint #E3F6F1 / #2A857C` | `lavender #EFEBFD / #785FB5` | `peach #FFF1E6 / #C96A2A` | `butter #FDF6E3 / #B88C22` | `blush #FCECF0 / #BD719A` | `mist #F1F5F9 / #94A3B8`
-  - `ink #1F2328` | `muted #57606A` | `accent #0072B2` | `accent2 #D55E00`
-
-### `iclr` — Modern Airy Representation
-- **Geometry & Border:** `module_rx=5.5`, `module_stroke_mode="tinted"`, `module_stroke_width=0.95`, `shadow_enabled=False`.
-- **Visual Character:** Light-tinted cards paired with crisp sequence/token strips (`SAM 2`, `PixArt-α` style) on `396 pt` single-column canvas.
-- **Core Palette (`fill / stroke`):**
-  - `sky #E8F1FB / #668EC9` | `mint #E7F5EE / #4F9977` | `lavender #F0EBFA / #856EC4` | `butter #FCF4DC / #C4953A` | `blush #FAECF0 / #BD5E76` | `peach #FCEEE5 / #CC7D52` | `mist #F2F4F7 / #9CA5B1`
-  - `ink #1F2328` | `muted #5C6470` | `accent #3B66A8` | `accent2 #BD4E68`
-
-### `tpami` — IEEE TPAMI Crisp White/Ultra-Pale Editorial
-- **Geometry & Border:** `module_rx=4.5`, `module_stroke_mode="tinted"`, `module_stroke_width=1.0`, `shadow_enabled=False`.
-- **Visual Character:** Engineered for IEEE Transactions wide `515.5 pt` (`7.16 in`) two-column layouts (`ATD-TPAMI`, `ResShift`, `NDR` precision). Ultra-pale/white academic cards (`neutral #FFFFFF`, `sky #F2F7FD`) with authoritative muted borders.
-- **Core Palette (`fill / stroke`):**
-  - `sky #F2F7FD / #4F7EAD` | `mint #F2FBF6 / #3E8662` | `lavender #F6F3FD / #735CA8` | `peach #FFF6EE / #BE6E38` | `butter #FEFBE8 / #AE832B` | `blush #FDF2F5 / #B05574` | `mist #F5F7FA / #9CA5B1` | `neutral #FFFFFF / #C4CBD4`
-  - `ink #1F2328` | `muted #5A6577` | `accent #2D5586` | `accent2 #A9442A`
-
-### `tgrs` — IEEE TGRS Remote-Sensing Spatial–Spectral
-- **Geometry & Border:** `module_rx=5.0`, `module_stroke_mode="tinted"`, `module_stroke_width=1.0`, `shadow_enabled=False`.
-- **Visual Character:** Built for `515.5 pt` IEEE TGRS Pansharpening, MTF deep-unfolding, and hyperspectral fusion diagrams (`FDMamba`, `S2WMamba`, `LGTEUN`). Calm sky/mint/peach spatial-spectral separation with restrained `1.0px` strokes.
-- **Core Palette (`fill / stroke`):**
-  - `sky #E7F1FA / #4C7FA8` | `mint #E5F3EC / #468362` | `peach #FCF0E4 / #C77C3A` | `lavender #EFEBF9 / #7563A8` | `butter #FDF5DC / #B89438` | `blush #FAECF0 / #B8657F` | `mist #F2F4F7 / #9CA5B1`
-  - `ink #1F2328` | `muted #57606A` | `accent #2B628C` | `accent2 #B04632`
+### Preset 4: `"soft_pill"` — Borderless Pastel Capsules + Thin Dashed Groups
+- **Matches Real Papers:** `ScaleFormer` (CVPR 2026), `Pan-Mamba` (InfoFusion 2025), `MMMamba`.
+- **Visual DNA:** Zero-stroke pastel vertical pills (`stroke_mode="none"`, `module_rx=5.5`) grouped inside crisp dashed frames with inline crimson `×N` multipliers.
 
 ---
 
-## 4. Typography & Print Font Floor Rules
+## 3. Stroke & Container Rules (Calibrated to Real CV Papers)
 
-- **Titles, Headings & Math (`fonts["title"]`, `fonts["math"]`):** `'STIXGeneral', 'Times New Roman', Georgia, serif` (matches LaTeX body text seamlessly).
-- **Compact Module Labels (`fonts["ui"]`):** `'Helvetica Neue', Arial, sans-serif` (clean, compact legibility inside narrow vertical pills; zero Apple Keynote/SaaS `Avenir Next`).
+- **Fine Dark Borders (`0.4–1.2 pt` / SVG `0.8–2.4`) Are Authentic:** Classic Visio/Illustrator academic figures (`FDMamba`, `PAN-Crafter`) rely on `~0.5 pt` `#000`/`#14171A` strokes for razor-sharp print legibility. Only clumsy thick black boxes (`>= 1.5 pt` / SVG `>= 3.0`) look amateurish and trigger audit warnings.
+- **2–3 Level Container Hierarchy Is Normal:** Macro stage mats (`mat_cream`/`mat_sky`) enclosing dashed sub-modules (`HFEM`/`LFMM` or `Attention`/`FFN`) and color-keyed callouts (3–5 semantic branch colors) are standard across `FDMamba`, `PAN-Crafter`, `ScaleFormer`, and `S2BNet`.
 
-| Semantic Level | Target Print Size (`pt`) | SVG `font-size` (`2×pt`) | Examples |
-| :--- | :---: | :---: | :--- |
-| **Hard Print Floor** *(auditor error below)* | `>= 6.0 pt` | `>= 12.0` | Never emit any text or subscript `< 12.0` |
-| **Operator / Dimension / Subscript Labels** | `6.5 – 7.5 pt` | `13.0 – 15.0` | `LN`, `H×W×C`, `↑4`, `Φ_θ`, `×N` |
-| **Module Labels** | `7.5 – 8.5 pt` | `15.0 – 17.0` | `Spatial-Spectral Attn`, `Detail Injection` |
-| **Panel / Stage Headings** | `9.0 – 10.5 pt` | `18.0 – 21.0` | `(a) Dual-Stream Fusion Pipeline` |
+---
+
+## 4. Typography & Print Font Floors
+
+- **`font_mode="serif"` (`SERIF_FONTS`):** `'Times New Roman', 'STIXGeneral', Georgia, serif` for all module labels, headings, and math—matches Visio/Illustrator/LaTeX CV figures seamlessly.
+- **`font_mode="sans"` (`DEFAULT_FONTS`):** `'Helvetica Neue', Arial, sans-serif` for module labels + `'STIXGeneral', 'Times New Roman'` for headings and math.
+- **Print Font Floor:** Keep text `>= 5.5 pt` (`>= 11.0` SVG units; `6.5–8.5 pt` / `13–17` SVG units recommended for module labels). Use `cv_ops.rich_math(...)` whenever equations contain fractions, overbars (`\bar{A}`), hats (`\hat{x}_H`), or multi-line alignments.

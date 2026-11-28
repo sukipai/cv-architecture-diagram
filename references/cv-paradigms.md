@@ -1,127 +1,78 @@
-# CV Architecture Paradigm Blueprints
+# CV Architecture Paradigm Blueprints & Reference-Cloning Craft
 
-Five domain-focused layout blueprints calibrated directly against the **84 curated landmark author-drawn figures from 82 papers (`8.7–9.8 / 10`, with 44 pansharpening/HSI-MSI core diagrams)** in [examples/PAPERS_GALLERY.md](examples/PAPERS_GALLERY.md). Every blueprint enforces **25–35% open whitespace**, airy whisper-pastel or crisp white-card palettes, explicit 3D tensor/silhouette visual grammar, and zero crossing or colliding connectors.
+Five domain-focused layout blueprints distilled from the **84 curated landmark author-drawn figures** in [examples/PAPERS_GALLERY.md](examples/PAPERS_GALLERY.md).
 
 ---
 
-## Universal Layout & Hand-Crafted De-AI Craft Rules (Distilled from Top-Venue & Journal Papers)
+## The 5-Point Reference Style DNA Protocol (Do This BEFORE Coding)
 
-1. **Lock 1 Structural Prototype Before Choosing Colors:** Pick ONE primary figure in `PAPERS_GALLERY.md` whose **layout skeleton** matches your architecture (`Pan-Mamba` borderless vertical pastel pill rhythm + bottom dash-dot 3-column zoom-in; `FDMamba` soft outer domain mats + crisp white/pale vertical capsules; `PAN-Crafter` clean fine-line U-Net + right-rail detail blocks; `ARNet` white cards + thick pale-grey skips). Match its whitespace ratio, element density, and inline shorthand symbols (`M`, `P`) instead of wrapping extra outer rails around the entire diagram.
-2. **Real Images First (Zero AI Vector Placeholders):** Always embed real workspace dataset samples (`PAN`, `LRMS`, `HRMS`, `IR`, `VI`) via `image_card(..., img_path=...)`. If no workspace samples exist, generate ONE realistic domain base scene and physically derive aligned `PAN` (grayscale), `LRMS` (Gaussian-blurred + downsampled), `LMS` (bicubic upsampled), and `HRMS` using `magick` or Python PIL. Use `image_card(proxy=...)` strictly as a last-resort fallback.
-3. **Pure-White Canvas + ≤ 1 Dashed Container Nesting Depth:** Keep the figure background pure white (`#FFFFFF`) with **at most 1 level** of dashed container nesting (`stage_group(..., fill="none", repeat_style="inline_crimson")`—zero card-inside-card SaaS dashboards!). When drawing sub-arrows inside a backing module card, render the backing card with `panel_box(...)` (on `containers` layer) so `connectors` stay visible on top.
-4. **95% Dark Charcoal Ink (`#1F2328`) + ≤ 2 Muted Accents:** Keep almost all text, equations, fine arrows (`stroke_width=1.25`, `marker_size=7.2`), `junction_dot()` branch splits, and operator circles (`op_node("+")`, `op_node("-")`, `op_node("*")`, `op_node("C")`) in unified dark charcoal `#1F2328`. Reserve color strictly for muted pastel fills (2–4 semantic hues) and **at most 1–2 muted accent hues** on key highlights (such as inline crimson `×N`). Never draw rainbow text/arrows matching every box hue, and never add decorative Web/Lucide circular badge icons (`icons.py` is strictly on-demand—sparse borderless `snowflake`/`flame` only when frozen/trainable matters).
-5. **Two-Tier Macro-to-Micro Separation & Flat Academic Legends:** Allocate **52–58%** height to Tier `(a)` (macro pipeline) and **42–48%** to Tier `(b)/(c)` (micro module zoom-ins + flat-swatch `legend_bar(..., center_x=c.w/2)` with default `variant="swatch"`, `bg="none"`), separated via `dash_dot_divider` (`ScaleFormer`, `Pan-Mamba`, `VAR`, `OTFM`, `SRINO`), color-matched border/title callouts (`FDMamba`, `S2BNet`, `HFIN`), OR translucent 12–15% color-matched `zoom_callout` cones (`FSCM-Net`, `Restormer`, `CANNet`, `IHRUT`, `LGTEUN`, `DGUNet`).
-6. **Orthogonal Ports, Differentiated Arrows & Clearance Floors:** Never route two converging branches diagonally into the same `op_node["left"]` point—enter distinct ports (`top`, `bottom`, `left`). Use `junction_dot()` at every T-split. Use `arrow(..., style=...)` (`flow`, `skip_thick`, `dashed`, `gradient`, `init`). Leave `>= 24` SVG units (`12 pt`) vertical gap between stacked dual-stream stage boxes and `>= 14` SVG units (`7 pt`) horizontal padding inside every text/equation card.
+Generic LLM diagrams look "AI-made" because they ignore the visual physics of CV papers and assemble uniform rounded boxes with arrows between every layer. Before writing a single line of Python, inspect **one primary reference figure** via `read_file` and lock these 5 traits:
+
+1. **Macro/Micro Partition Skeleton:**
+   - Top dashed macro pipeline + bottom 2-column color-keyed zoom-ins (`FDMamba`),
+   - Left/center U-Net spine + right-hand stacked detail cards (`PAN-Crafter`, `S2BNet`, `ARNet`),
+   - Top dual-stream + `— · —` `dash_dot_divider` + 3 bottom zoom-ins (`ScaleFormer`, `Pan-Mamba`), or
+   - Macro stage + translucent `zoom_callout` projection wedges (`FSCM-Net`, `Restormer`).
+2. **Stroke, Corner & Typography Mode (`ArchCanvas(style=..., font_mode=...)`):**
+   - Does the reference use **crisp thin black strokes + serif labels** (`style="classic_ink"`, `FDMamba`/`PAN-Crafter`), **saturated tinted borders + floating header pills** (`style="tinted_crisp"`, `S2BNet`), **white cards + colored borders** (`style="white_card"`, `ARNet`), or **borderless pills** (`style="soft_pill"`, `ScaleFormer`)? Match it directly instead of defaulting to borderless Morandi.
+3. **Layer Packing vs. Flowchart Arrows (Crucial De-AI Rule):**
+   - **NEVER** draw `[LayerNorm] → [SiLU] → [Conv 3×3]` as three separate boxes with arrows between them. In real CV papers (`PAN-Crafter`, `FDMamba`, `S2BNet`), sequential layers inside a block sit **tightly side-by-side (`c.layer_stack(..., gap=3.5)`)** as compact vertical/horizontal tensor strips, reserving arrows strictly for residual skips, branch splits (`junction_dot`), gating (`op_node("*")`), and cross-module data flow.
+4. **Computed Real CV Visuals (`cv_ops.py` + `numpy`/`cv2`/`PIL`):**
+   - In CV papers, **data IS visual**. Use Python (`cv_ops.derive_pan_lrms_hrms`, `compute_fft_spectrum`, `compute_wavelet_subbands`, `compute_highpass_residual`, `compute_feature_heatmap`, `render_numbered_patch_grid`) to compute **real feature maps from a real image**, and display inputs/outputs as 3D sheared slabs (`perspective_image_slab`) or sharp `real_image_tile` (`rx=0–1.5`). Never use cartoon FFT stars or vector house placeholders when Python can compute the real signal in 5 lines.
+5. **Bespoke Python Mechanism Micro-Schematic + True Equations:**
+   - Every standout CV figure contains **1–2 custom-coded visual explanations** of the paper's core contribution—e.g., `deformable_sampling_inset` (rotated/deformable kernel offsets on a blurred patch), 4-direction Mamba scan trajectories, 1D spectral curves (`matplotlib` / custom SVG `<path>`), binary quantization grids (`TOP`), or multi-line equations rendered via `cv_ops.rich_math`.
 
 ---
 
 ## Paradigm 1: Dual-Stream / Multi-Modal Image Fusion (Pansharpening / IVF / MIF)
 
-- **Real-Paper Anchors (inspect via `read_file`):** [`pan2_tgrs26_fdmamba.png`](examples/papers/pan2_tgrs26_fdmamba.png), [`pan2_iccv25_pancrafter.png`](examples/papers/pan2_iccv25_pancrafter.png), [`pan3_arxiv26_top.png`](examples/papers/pan3_arxiv26_top.png), [`pan2_arxiv25_mmmamba.png`](examples/papers/pan2_arxiv25_mmmamba.png), [`cvpr26_pan_scaleformer.jpg`](examples/papers/cvpr26_pan_scaleformer.jpg), [`cvpr25_pan_arnet.png`](examples/papers/cvpr25_pan_arnet.png), [`infofusion25_pan_panmamba.png`](examples/papers/infofusion25_pan_panmamba.png), [`ijcv25_ivf_refusion.png`](examples/papers/ijcv25_ivf_refusion.png), [`ivf2_cvpr24_tcmoa.png`](examples/papers/ivf2_cvpr24_tcmoa.png), [`ivf2_neurips25_controlfusion.png`](examples/papers/ivf2_neurips25_controlfusion.png), [`cvpr24_ivf_textif.png`](examples/papers/cvpr24_ivf_textif.png).
-- **Best Venues:** `tgrs` / `tpami` (`515.5 pt` remote-sensing / IEEE Transactions), `cvpr` (borderless Morandi or `white_card=True`), `iccv` (crisp tinted borders), `neurips`, `eccv`.
+- **Real-Paper Anchors (inspect via `read_file`):** [`pan2_tgrs26_fdmamba.png`](examples/papers/pan2_tgrs26_fdmamba.png), [`pan2_iccv25_pancrafter.png`](examples/papers/pan2_iccv25_pancrafter.png), [`cvpr26_pan_scaleformer.jpg`](examples/papers/cvpr26_pan_scaleformer.jpg), [`pan2_arxiv25_s2bnet.png`](examples/papers/pan2_arxiv25_s2bnet.png), [`pan2_arxiv25_mmmamba.png`](examples/papers/pan2_arxiv25_mmmamba.png), [`cvpr25_pan_arnet.png`](examples/papers/cvpr25_pan_arnet.png), [`infofusion25_pan_panmamba.png`](examples/papers/infofusion25_pan_panmamba.png), [`ijcv25_ivf_refusion.png`](examples/papers/ijcv25_ivf_refusion.png).
 
 ```text
-  [PAN / IR] ──▶ [Conv] ──▶ ┌─ Spatial / IR Stream (×N) ─┐
-                            │ [3D Cube] ─▶ [Mod] ─▶ [Mod] │──┐
-                            └─────────────────────────────┘  ▼ (top port)
-                                                         [Cross-Modal   ] ──▶ ⊕ ──▶ [HRMS / Fused]
-  [LRMS / VI] ─▶ [↑] ──▶   ┌─ Spectral / VI Stream (×N) ┐  ▲ (bot port)       ▲
-   (stacked)                │ [3D Cube] ─▶ [Mod] ─▶ [Mod] │──┘  Fusion / Inj.]│
-                            └─────────────────────────────┘                   │
-                    └────────────────── Global Residual Skip (bottom rail) ───┘
-  ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─ · ─
-  (b) Cross-Modal Fusion Block Zoom-In (with channel_weights / attention_matrix)   [Centered Legend]
+  [3D PAN Slab] ──▶ © ──▶ [Conv] ─▶ [DWT] ─┬─▶ ┌─ High-Freq Module (top_banner) ────────┐ ─┐
+                    ▲                      │   │ [Conv|Sigmoid] ⊗ ──▶ [Hero Block] ─▶ CA│  ▼
+  [LRMS] ─▶ [L^U] ──┘                      │   └────────────────────────────────────────┘ [IDWT] ─▶ [3D HRMS]
+   (3D multi-slice)                        └─▶ ┌─ Low-Freq Mamba / Attn (top_banner) ───┐  ▲
+                                               │ [ResNet|Norm|Hero] ⊕ ─▶ [Norm|MLP] ⊕   │──┘
+                                               └────────────────────────────────────────┘
+  ┌── Left Color-Keyed Zoom-In (DSCB / Spatial) ──┐  ┌── Right Color-Keyed Zoom-In (FGMB / SSM) ──┐
+  │ Real x_H residual + deformable_sampling_inset │  │ 4×4 real patch grid + rich_math SSM eqs.   │
+  └───────────────────────────────────────────────┘  └────────────────────────────────────────────┘
 ```
 
-- **Key Primitives:**
-  - Inputs/Outputs: `image_card(..., proxy="pan"|"ir")` and `image_card(..., proxy="lrms"|"hrms"|"vi", stacked=3)` (or real workspace crops via `img_path=`).
-  - Intermediate features: modality-coded `cuboid_3d` / `grid_cube_3d` (`sky`/`mint` for PAN/VI, `peach`/`lavender` for LRMS/IR) + `trapezoid_box` projections + narrow `module_box(..., vertical=True)` pills.
-  - Core fusion block: `module_box(..., hero=True)` expanded via color-matched callouts (`FDMamba`), `dash_dot_divider` (`ScaleFormer`/`Pan-Mamba`), or `zoom_callout` (`FSCM-Net`/`CANNet`); optional color-matched loss equation (`ReFusion` style).
-  - Zoom-in details: `channel_weights`, `freq_spectrum_card`, orthogonal entry into `op_node("+")` / `op_node("*")`, and `legend_bar(..., center_x=...)`.
+- **Recommended Craft:** `style="classic_ink"` (`FDMamba`/`PAN-Crafter`) or `style="soft_pill"` (`ScaleFormer`); `cv_ops.perspective_image_slab` (`slices=4` for `LRMS`/`L^U`/`HRMS`, `slices=1` for `PAN`); `c.tabbed_group` with color-keyed blue/orange borders matching the hero pills above; `c.layer_stack` inside zoom-ins.
 
 ---
 
 ## Paradigm 2: Multi-Scale Encoder–Decoder / U-Net (SR / Restoration / Fusion)
 
-- **Real-Paper Anchors (inspect via `read_file`):** [`pan2_iccv25_pancrafter.png`](examples/papers/pan2_iccv25_pancrafter.png), [`cvpr25_pan_arnet.png`](examples/papers/cvpr25_pan_arnet.png), [`sr2_cvpr25_moceir.png`](examples/papers/sr2_cvpr25_moceir.png), [`cvpr22_restoration_restormer.png`](examples/papers/cvpr22_restoration_restormer.png), [`tip24_restoration_ndr.png`](examples/papers/tip24_restoration_ndr.png), [`cvpr24_pan_cannet.png`](examples/papers/cvpr24_pan_cannet.png), [`eccv24_sr_mambair.png`](examples/papers/eccv24_sr_mambair.png).
-- **Best Venues:** `cvpr`, `iccv`, `tpami`, `tgrs`, `icml`, `eccv`.
-
-```text
-  [Input] ─▶ [Enc Pyramid (3–4 scales)] ──▶ [Bottleneck (hero)] ──▶ [Dec Pyramid (3–4 scales)] ─▶ [PS ×r] ─▶ [HR Out]
-                  │  └─────── skip_thick Bridge (s2) ───────────────────┘  │
-                  └────────── skip_thick Bridge (s1) ──────────────────────┘
-                         ╲   zoom_callout cone   ╱
-                          ┌─────────────────────┐
-                          │ (b) Core U-Net Block│ (LN → MDTA/SSM/Attn → FFN)
-                          └─────────────────────┘
-```
-
-- **Key Primitives:**
-  - `enc = unet_pyramid(c, ..., stages=3|4, mode="encoder", color="sky")` and `dec = unet_pyramid(c, ..., stages=3|4, mode="decoder", color="peach")` (or stacked `trapezoid_box` scales like `NDR`).
-  - Connect matching scales using `enc["stage_anchors"][i]["top"]` → `arrow(..., style="skip_thick")` (`ARNet` style) → `dec["stage_anchors"][i]["top"]` (or into `op_node("C")` / `op_node("+")` via top/left ports).
-  - Annotate explicit spatial-channel dimensions (`[4H, 4W, C] → [H, W, C]` like `PAN-Crafter` / `Restormer`); add `blur_kernel_card(..., mode="pixel_shuffle", label="PS ×4")` or `upsample` icon at the SR head.
-  - Expand the core block downward/upward via translucent `zoom_callout(c, source_box, target_box, fill_cone=True)` or stacked right-rail cards (`PAN-Crafter`, `MoCE-IR`).
+- **Real-Paper Anchors (inspect via `read_file`):** [`pan2_iccv25_pancrafter.png`](examples/papers/pan2_iccv25_pancrafter.png), [`pan2_arxiv25_s2bnet.png`](examples/papers/pan2_arxiv25_s2bnet.png), [`cvpr25_pan_arnet.png`](examples/papers/cvpr25_pan_arnet.png), [`sr2_cvpr25_moceir.png`](examples/papers/sr2_cvpr25_moceir.png), [`cvpr22_restoration_restormer.png`](examples/papers/cvpr22_restoration_restormer.png), [`tip24_restoration_ndr.png`](examples/papers/tip24_restoration_ndr.png).
+- **Recommended Craft:**
+  - Build multi-scale U-Net levels either as **stepped vertical `layer_stack` columns** (`PAN-Crafter` style with explicit `[4H, 4W, C] → [2H, 2W, C] → [H, W, C]` dimension tags and `©` skip concatenations) or **3D `unet_pyramid` cuboids** (`Restormer`/`ARNet` style with `style="skip_thick"` bridges).
+  - Stack 2–3 zoom-in cards (`tabbed_group(..., tab_style="floating_pill")` like `S2BNet` or pastel rounded cards like `PAN-Crafter`) on the right column.
 
 ---
 
-## Paradigm 3: Frequency & MTF / Degradation-Guided Architecture
+## Paradigm 3: Frequency, Wavelet & MTF Physics-Guided Unfolding
 
-- **Real-Paper Anchors (inspect via `read_file`):** [`pan2_tgrs26_fdmamba.png`](examples/papers/pan2_tgrs26_fdmamba.png), [`pan3_iccv25_uednet.png`](examples/papers/pan3_iccv25_uednet.png), [`pan3_aaai26_erft.png`](examples/papers/pan3_aaai26_erft.png), [`mtf2_iccv25_ihrut_degradation.png`](examples/papers/mtf2_iccv25_ihrut_degradation.png), [`mtf2_iccv25_ihrut_unfolding.png`](examples/papers/mtf2_iccv25_ihrut_unfolding.png), [`mtf2_cvpr25_vlunet.png`](examples/papers/mtf2_cvpr25_vlunet.png), [`tgrs23_unfolding_lgteun.png`](examples/papers/tgrs23_unfolding_lgteun.png), [`tgrs25_pan_s2wmamba.png`](examples/papers/tgrs25_pan_s2wmamba.png), [`ijcv26_sr_mossfuse.png`](examples/papers/ijcv26_sr_mossfuse.png), [`cvpr22_unfolding_dgunet.png`](examples/papers/cvpr22_unfolding_dgunet.png).
-- **Best Venues:** `tgrs` / `tpami` (`515.5 pt` remote-sensing / IEEE unfolding), `iccv`, `cvpr`, `icml` (cool-slate scientific + Okabe-Ito accents).
-
-### 3A. Spatial + Frequency / Wavelet Dual-Domain Fusion
-- Split features (`split` icon) into a **Spatial branch** (`conv` icon + `grid_cube_3d` / `cuboid_3d`) and a **Frequency branch** (`fft`/`wavelet` icon → `freq_spectrum_card(mode="fft"|"wavelet"|"highpass")` → amplitude/phase or sub-band gating `op_node("*")` + `gate` icon → inverse transform), following `FDMamba`, `HFIN`, `LGTEUN`, and `S2WMamba`.
-- Highlight high-frequency detail injection with `accent2` arrows and a cleanly padded `math_label` rule inside a quiet `surface` card.
-
-### 3B. Physics / MTF Degradation-Guided Unrolling (Deep Unfolding)
-```text
-  [LRMS / Deg. Input] ──▶ ┌──── Unrolled Stage k = 1..K (loop icon) ────┐ ──▶ [Restored HRMS]
-                          │ [Data Module D: MTF/PSF Blur + DC ⊕]        │
-                          │         ▲                 │                 │
-                          │         └── [Prior Module P: U-Net] ◀───────┘
-                          └─────────────────────────────────────────────┘
-                                        [Equation Badge & Loss Target]
-```
-- **Key Primitives:** Separate **Data Consistency `D`** (soft blush/cream mat with `blur_kernel_card(..., mode="mtf"|"gaussian")` and explicit observation operators `H, H^T` or PSF/SRF cards like `IHRUT`, `VLU-Net`, `WPU`, `MossFuse`) from **Neural Prior `P`** (soft sky/lavender mat with `unet_pyramid` or `grid_cube_3d`), linked via `render_icon("loop", ...)`, `op_node("+")`, `render_icon("loss", ...)`, stage brackets (`UED-Net`), and `math_label` proximal updates (`X^{(k)} = Prox(X^{(k-1)} - \eta H^T(HX - Y))`).
+- **Real-Paper Anchors (inspect via `read_file`):** [`pan2_tgrs26_fdmamba.png`](examples/papers/pan2_tgrs26_fdmamba.png), [`pan3_iccv25_uednet.png`](examples/papers/pan3_iccv25_uednet.png), [`pan3_cvpr24_hfin.png`](examples/papers/pan3_cvpr24_hfin.png), [`pan2_aaai25_wfanet.png`](examples/papers/pan2_aaai25_wfanet.png), [`mtf2_iccv25_ihrut_unfolding.png`](examples/papers/mtf2_iccv25_ihrut_unfolding.png), [`tgrs23_unfolding_lgteun.png`](examples/papers/tgrs23_unfolding_lgteun.png).
+- **Recommended Craft:**
+  - Compute **real** 2D FFT spectra (`cv_ops.compute_fft_spectrum`), **real** `LL/LH/HL/HH` wavelet sub-band strips (`cv_ops.compute_wavelet_subbands` as in `WFANet`), and **real** high-pass residuals (`cv_ops.compute_highpass_residual`) from the input image.
+  - For Deep Unfolding (`Stage 1 ... K`), render explicit proximal update equations (`X^{(k)} = \text{Prox}_{\mathcal{P}}(X^{(k-1)} - \eta \mathbf{H}^\top(\mathbf{H}X^{(k-1)} - Y))`) via `cv_ops.rich_math` alongside MTF degradation kernels computed with `numpy`.
 
 ---
 
-## Paradigm 4: Spatial–Spectral Transformer / Vision State-Space (Mamba) Backbone
+## Paradigm 4: Spatial–Spectral Transformer / Vision Mamba Backbone
 
-- **Real-Paper Anchors (inspect via `read_file`):** [`iccv23_gen_dit.png`](examples/papers/iccv23_gen_dit.png), [`cv2_iclr25_sam2.png`](examples/papers/cv2_iclr25_sam2.png), [`cv2_icml24_sd3_mmdit.png`](examples/papers/cv2_icml24_sd3_mmdit.png), [`neurips24_gen_var.png`](examples/papers/neurips24_gen_var.png), [`cv2_icml24_vim.png`](examples/papers/cv2_icml24_vim.png), [`pan2_arxiv25_mmmamba.png`](examples/papers/pan2_arxiv25_mmmamba.png), [`cvpr22_ssl_mae.png`](examples/papers/cvpr22_ssl_mae.png), [`iccv23_seg_sam.png`](examples/papers/iccv23_seg_sam.png), [`cvpr26_pan_scaleformer_paradigm.jpg`](examples/papers/cvpr26_pan_scaleformer_paradigm.jpg), [`iclr24_gen_pixart.png`](examples/papers/iclr24_gen_pixart.png).
-- **Best Venues:** `iclr` (airy single-column stack + shared conditioning rail or temporal ghost stacks), `neurips` (pure-white spacing + perspective/token abstractions), `icml`, `iccv`, `cvpr`.
-
-```text
-  [Image] ─▶ [patch_grid] ─▶ [token_strip (+CLS)] ─▶ ┌── Backbone Stage ×N ──┐ ─▶ [Head / Reconstruct]
-             (or masked_grid)                        │ LN ─▶ [Attn / SSM] ─▶ ⊕ │
-                                                     │       (zoom to QKV /    │
-                                                     │        channel_weights) │
-                                                     └─────────────────────────┘
-```
-
-- **Key Primitives:**
-  - Tokenization / windowing: `patch_grid(..., highlight=[...])` or `masked_grid(..., mask_indices=[...])` (`MAE`, `FDMamba`) → `token_strip(..., cls_token=True)` (`VAR`/`Vim`/`SAM`) or `grid_cube_3d` (window partition / 4-way scan).
-  - Attention / scan insets: `attention_matrix(..., mode="full"|"causal"|"diagonal")` (`VAR`/`BLIP-2`/`Restormer`/`NDR`/`MossFuse`) or `channel_weights`.
-  - Fig. 1 Paradigm Comparisons: pair 2–3 `isometric_grid` planes (`ScaleFormer Fig. 1`, `ConvNeXt V2`) or apply `opacity=0.35` on ghosted baseline alternatives beside a 100% hero block (`DiT`, `ADWM`).
-  - Pre-norm residuals & twin streams: route `arrow(..., style="dashed")` bypass arrows (`PixArt-α`, `OTFM`, `SD3/MM-DiT`) cleanly into `op_node("+")` side/top ports.
+- **Real-Paper Anchors (inspect via `read_file`):** [`cvpr26_pan_scaleformer.jpg`](examples/papers/cvpr26_pan_scaleformer.jpg), [`pan2_arxiv25_mmmamba.png`](examples/papers/pan2_arxiv25_mmmamba.png), [`pan2_arxiv26_uspmamba.png`](examples/papers/pan2_arxiv26_uspmamba.png), [`iccv23_gen_dit.png`](examples/papers/iccv23_gen_dit.png), [`cv2_iclr25_sam2.png`](examples/papers/cv2_iclr25_sam2.png), [`neurips24_gen_var.png`](examples/papers/neurips24_gen_var.png).
+- **Recommended Craft:**
+  - Combine real numbered patch grids (`cv_ops.render_numbered_patch_grid`), custom 4-way scan paths (custom SVG `<path>` arrows overlaid on 2×2/4×4 image patches like `MMMamba`/`USP-Mamba`), `token_strip` sequences, `grid_cube_3d` Rubik tensors, and `cv_ops.rich_math` state-space equations (`\bar{\mathbf{A}}, \bar{\mathbf{B}} = \exp(\Delta \mathbf{A})...`).
 
 ---
 
-## Paradigm 5: Diffusion / Flow-Matching / Prior-Guided SR & Fusion
+## Paradigm 5: Diffusion / Flow-Matching / Adapter-Guided Restoration & Fusion
 
-- **Real-Paper Anchors (inspect via `read_file`):** [`pan3_infofusion24_ddif.png`](examples/papers/pan3_infofusion24_ddif.png), [`sr2_cvpr25_pisasr.png`](examples/papers/sr2_cvpr25_pisasr.png), [`iccv25_pan_otfm.png`](examples/papers/iccv25_pan_otfm.png), [`neurips24_sr_osediff.png`](examples/papers/neurips24_sr_osediff.png), [`neurips24_pan_ssdiff.png`](examples/papers/neurips24_pan_ssdiff.png), [`tpami24_sr_resshift.png`](examples/papers/tpami24_sr_resshift.png), [`iccv23_gen_controlnet.png`](examples/papers/iccv23_gen_controlnet.png), [`cvpr24_sr_seesr.png`](examples/papers/cvpr24_sr_seesr.png), [`icml23_vlm_blip2.png`](examples/papers/icml23_vlm_blip2.png).
-- **Best Venues:** `neurips` (neutral frozen prior + vibrant hero trainable adapter), `iccv` (clean 2-tone locked-grey vs trainable-cyan, or Morandi training/sampling split), `tpami`, `icml`, `cvpr`.
-
-```text
-  [noise_map x_T] ──────────────────────────▶ ┌─── Iterative Denoiser (T→0, loop) ───┐
-                                              │  [Pretrained Prior (❄️ Frozen)]      │──▶ [VAE Dec / PS] ─▶ [HR Output]
-  [LR / Multi-Modal] ─▶ [Condition Enc (🔥)] ─┤            ▲ (Zero-Conv / Inject)    │
-                        (trapezoid_box)       │  [Fusion / SR Adapter (🔥 Hero)]     │
-                                              └──────────────────────────────────────┘
-  Legend:  ❄️ Frozen Weights   🔥 Trainable Adapter   ↻ T Denoising Steps   ✨ Refinement
-```
-
-- **Key Primitives:**
-  - Inputs: `noise_map(..., seed=42, label="x_T")` + `image_card(..., proxy="sr_lr"|"lrms")` / `feature_stack`.
-  - Backbone silhouettes & parameter separation: use `bowtie_box` for Diffusion U-Nets (`OSEDiff`, `PiSA-SR`), `trapezoid_box` for VAE/U-Net encoders/decoders (`DDIF`, `SeeSR`, `BLIP-2`), and optional `opacity=0.35` for plug-in couplers (`ResShift`). Pair `status="frozen"` (`status_variant="compact"`, neutral grey/sky, `hero=False`) on locked priors with `status="trainable"` (warm peach/indigo/cyan, `hero=True`) on LoRA/ControlNet/Fusion adapters.
-  - Differentiated arrows: `style="flow"` forward path, `style="gradient"` for gradient/score distillation flow (`PiSA-SR`, `OSEDiff`), `style="init"` for weight initialization (`OSEDiff`), `render_icon("loop", ...)` for `×T` steps, and centered `legend_bar(..., center_x=...)`.
+- **Real-Paper Anchors (inspect via `read_file`):** [`iccv25_pan_otfm.png`](examples/papers/iccv25_pan_otfm.png), [`pan3_infofusion24_ddif.png`](examples/papers/pan3_infofusion24_ddif.png), [`pan3_aaai26_erft.png`](examples/papers/pan3_aaai26_erft.png), [`neurips24_sr_osediff.png`](examples/papers/neurips24_sr_osediff.png), [`sr2_cvpr25_pisasr.png`](examples/papers/sr2_cvpr25_pisasr.png), [`pan3_arxiv24_panadapter.png`](examples/papers/pan3_arxiv24_panadapter.png).
+- **Recommended Craft:**
+  - Compute real noisy intermediate states $x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1-\bar{\alpha}_t}\epsilon$ in Python (`numpy`) on the actual image or residual map (`DDIF` / `ARGS-Diff` style) rather than generic grey checkerboard squares.
+  - Contrast frozen priors (`status="frozen"`, cool sky/neutral) against trainable adapters (`status="trainable"`, warm peach/coral) using `bowtie_box` or dual `trapezoid_box` U-Net silhouettes, and separate training vs. one-step sampling cleanly across a `dash_dot_divider` (`OTFM` style).

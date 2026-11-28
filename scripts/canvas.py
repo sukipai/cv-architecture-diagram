@@ -1,26 +1,31 @@
-"""Core theme-aware SVG composition canvas for multi-venue CV diagrams.
+"""Open reference-driven SVG composition canvas for multi-venue CV diagrams.
 
 Implements ``ArchCanvas`` with exact LaTeX print geometry (2 SVG units = 1 pt),
-five strict Z-order layers (bg -> containers -> connectors -> nodes -> labels),
-venue-styled modules (rectangular, white-card, trapezoid, and U-Net bowtie
-silhouettes) with sleek corner status icons, stage containers with repeat
-badges, styled arrows (flow, skip_thick, gradient, init, dashed), operator
-nodes, alignable legend bars, and typographic/math labels.
+five Z-order layers (bg -> containers -> connectors -> nodes -> labels),
+reference-cloned visual styling (``style="classic_ink" | "tinted_crisp" |
+"white_card" | "soft_pill"`` plus arbitrary custom hex palettes, strokes, radii,
+and serif/sans typography), packed neural ``layer_stack`` sequences (zero
+Mermaid arrow clutter between adjacent ops), ``tabbed_group`` banner/pill zoom
+frames, silhouettes, arrows, operator nodes, legend bars, and math labels.
+
+Designed as an OPEN coordinate substrate: freely combine ``ArchCanvas`` with
+``cv_ops.py``, ``numpy``, ``cv2``, ``Pillow``, ``matplotlib``, and custom raw
+SVG ``<path>``/``<g>`` micro-schematics via ``c.add(...)``.
 """
 from __future__ import annotations
 
 import math
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 from xml.sax.saxutils import escape
 
 try:
     from .icons import ICON_NAMES, render_icon
-    from .themes import VenueTheme, get_theme, get_width_pt, resolve_layout, shade_hex
+    from .themes import VenueTheme, build_reference_theme, get_width_pt, resolve_layout, shade_hex
 except ImportError:
     from icons import ICON_NAMES, render_icon
-    from themes import VenueTheme, get_theme, get_width_pt, resolve_layout, shade_hex
+    from themes import VenueTheme, build_reference_theme, get_width_pt, resolve_layout, shade_hex
 
 _LAYER_ORDER: Tuple[str, ...] = ("bg", "containers", "connectors", "nodes", "labels")
 
@@ -95,8 +100,21 @@ _MATH_SYMBOLS: Dict[str, str] = {
     r"\infty": "∞",
     r"\mathbb{R}": "ℝ",
     r"\mathcal{L}": "ℒ",
+    r"\mathcal{P}": "𝒫",
+    r"\mathcal{F}": "ℱ",
+    r"\mathcal{N}": "𝒩",
 }
 
+_COMBINING_ACCENTS: Dict[str, str] = {
+    "hat": "\u0302",
+    "bar": "\u0304",
+    "tilde": "\u0303",
+    "vec": "\u20d7",
+    "dot": "\u0307",
+}
+
+_ACCENT_MACRO_RE = re.compile(r"\\(hat|bar|tilde|vec|dot)\{([^{}]+)\}")
+_BOLD_MACRO_RE = re.compile(r"\\(?:mathbf|boldsymbol)\{([^{}]+)\}")
 _MATH_TOKEN_RE = re.compile(
     r"(_\{[^}]*\}|\^\{[^}]*\}|_[A-Za-z0-9\u0370-\u03FF]|\^[A-Za-z0-9\u0370-\u03FF])"
 )
@@ -122,6 +140,16 @@ def _replace_math_macros(expr: str) -> str:
     out = expr
     for macro in sorted(_MATH_SYMBOLS.keys(), key=len, reverse=True):
         out = out.replace(macro, _MATH_SYMBOLS[macro])
+
+    def _apply_accent(match: re.Match[str]) -> str:
+        cmd, inner = match.group(1), match.group(2).strip()
+        comb = _COMBINING_ACCENTS.get(cmd, "")
+        if not inner:
+            return ""
+        return inner[0] + comb + inner[1:]
+
+    out = _ACCENT_MACRO_RE.sub(_apply_accent, out)
+    out = _BOLD_MACRO_RE.sub(lambda m: m.group(1), out)
     return out
 
 
@@ -171,7 +199,7 @@ def _rounded_polygon_path(vertices: Sequence[Tuple[float, float]], radius: float
 
 
 class ArchCanvas:
-    """5-layer theme-aware SVG architecture diagram builder (2 SVG units = 1 pt)."""
+    """5-layer reference-configurable SVG architecture diagram builder (2 SVG units = 1 pt)."""
 
     def __init__(
         self,
@@ -180,10 +208,29 @@ class ArchCanvas:
         height_pt: float = 240.0,
         width_pt: Optional[float] = None,
         bg: Optional[str] = None,
+        style: Optional[Any] = None,
+        palette: Optional[Mapping[str, str]] = None,
+        strokes: Optional[Mapping[str, str]] = None,
+        font_mode: Optional[str] = None,
+        module_rx: Optional[float] = None,
+        stroke_mode: Optional[str] = None,
+        stroke_width: Optional[float] = None,
+        shadow_enabled: Optional[bool] = None,
     ) -> None:
         self.venue: str = venue.strip().lower()
         self.layout: str = resolve_layout(self.venue, layout)
-        self.theme: VenueTheme = get_theme(self.venue, self.layout)
+        self.theme: VenueTheme = build_reference_theme(
+            venue=self.venue,
+            style=style,
+            palette=palette,
+            strokes=strokes,
+            font_mode=font_mode,
+            module_rx=module_rx,
+            stroke_mode=stroke_mode,
+            stroke_width=stroke_width,
+            shadow_enabled=shadow_enabled,
+            bg=bg,
+        )
         self.fonts: Dict[str, str] = dict(self.theme.fonts)
         self.width_pt: float = float(width_pt) if width_pt is not None else get_width_pt(self.venue, self.layout)
         self.height_pt: float = float(height_pt)
@@ -205,12 +252,12 @@ class ArchCanvas:
     def _init_default_defs(self) -> None:
         self.defs.append(
             '<filter id="pill-shadow" x="-12%" y="-16%" width="124%" height="140%">'
-            '<feDropShadow dx="0" dy="1.2" stdDeviation="1.8" flood-color="#0F172A" flood-opacity="0.06"/>'
+            '<feDropShadow dx="0" dy="1.3" stdDeviation="1.7" flood-color="#0F172A" flood-opacity="0.08"/>'
             "</filter>"
         )
         self.defs.append(
             '<filter id="card-shadow" x="-10%" y="-14%" width="120%" height="136%">'
-            '<feDropShadow dx="0" dy="2.0" stdDeviation="2.8" flood-color="#0F172A" flood-opacity="0.08"/>'
+            '<feDropShadow dx="0" dy="2.0" stdDeviation="2.6" flood-color="#0F172A" flood-opacity="0.10"/>'
             "</filter>"
         )
         for token in ("ink", "muted", "accent", "accent2", "sky", "mint", "peach", "lavender"):
@@ -302,21 +349,36 @@ class ArchCanvas:
         hero: bool,
         shadow: Optional[bool],
         stroke: Optional[str],
+        stroke_width: Optional[float] = None,
     ) -> Tuple[str, str, float, str]:
         role_key = role.strip().lower()
         is_raw_hex = role.strip().startswith("#")
 
-        if white_card:
+        if white_card or self.theme.module_stroke_mode == "white_card":
             fill_hex = "#FFFFFF"
             stroke_hex = self.resolve_stroke(role) if stroke is None else self.resolve_stroke(stroke)
-            stroke_w = (1.65 if hero else 1.40) if stroke_hex.lower() != "none" else 0.0
+            base_sw = 1.65 if hero else max(1.30, self.theme.module_stroke_width or 1.40)
+            if white_card and self.theme.module_stroke_mode != "white_card":
+                base_sw = 1.65 if hero else 1.40
+            stroke_w = (base_sw if stroke_width is None else float(stroke_width)) if stroke_hex.lower() != "none" else 0.0
             use_shadow = True if shadow is None else shadow
+        elif self.theme.module_stroke_mode == "ink":
+            fill_hex = self.resolve_color(role)
+            if stroke is not None:
+                stroke_hex = self.resolve_stroke(stroke)
+            elif hero:
+                stroke_hex = self.resolve_stroke(role)
+            else:
+                stroke_hex = self.theme.palette["ink"]
+            default_sw = self.theme.module_stroke_width + (0.45 if hero else 0.0)
+            stroke_w = (default_sw if stroke_width is None else float(stroke_width)) if stroke_hex.lower() != "none" else 0.0
+            use_shadow = self.theme.shadow_enabled if shadow is None else shadow
         elif self.theme.module_stroke_mode == "neutral_hero":
             is_hero = hero or role_key in ("primary", "accent", "accent2")
             if not is_hero and not is_raw_hex:
                 fill_hex = self.theme.palette["neutral"]
                 stroke_hex = self.theme.strokes["neutral"] if stroke is None else self.resolve_stroke(stroke)
-                stroke_w = self.theme.module_stroke_width
+                default_sw = self.theme.module_stroke_width
             else:
                 if role_key in ("accent", "accent2"):
                     fill_hex = self.theme.palette["peach"]
@@ -325,25 +387,28 @@ class ArchCanvas:
                     fill_hex = self.resolve_color(role)
                     default_stroke = self.resolve_stroke(role)
                 stroke_hex = default_stroke if stroke is None else self.resolve_stroke(stroke)
-                stroke_w = max(1.25, self.theme.module_stroke_width)
+                default_sw = max(1.25, self.theme.module_stroke_width)
+            stroke_w = (default_sw if stroke_width is None else float(stroke_width)) if stroke_hex.lower() != "none" else 0.0
             use_shadow = (self.theme.shadow_enabled and hero) if shadow is None else shadow
         elif self.theme.module_stroke_mode == "none":
             fill_hex = self.resolve_color(role)
             if stroke is not None:
                 stroke_hex = self.resolve_stroke(stroke)
-                stroke_w = 1.1 if stroke_hex.lower() != "none" else 0.0
+                default_sw = 1.1 if stroke_hex.lower() != "none" else 0.0
             elif hero:
                 stroke_hex = self.resolve_stroke(role)
-                stroke_w = 1.25
+                default_sw = 1.25
             else:
                 stroke_hex = "none"
-                stroke_w = 0.0
+                default_sw = 0.0
+            stroke_w = (default_sw if stroke_width is None else float(stroke_width)) if stroke_hex.lower() != "none" else 0.0
             use_shadow = (self.theme.shadow_enabled and hero) if shadow is None else shadow
         else:
             fill_hex = self.resolve_color(role)
             stroke_hex = self.resolve_stroke(role) if stroke is None else self.resolve_stroke(stroke)
-            stroke_w = (self.theme.module_stroke_width + (0.35 if hero else 0.0)) if stroke_hex.lower() != "none" else 0.0
-            use_shadow = (self.theme.shadow_enabled and hero) if shadow is None else shadow
+            default_sw = self.theme.module_stroke_width + (0.35 if hero else 0.0)
+            stroke_w = (default_sw if stroke_width is None else float(stroke_width)) if stroke_hex.lower() != "none" else 0.0
+            use_shadow = self.theme.shadow_enabled if shadow is None else shadow
 
         filter_attr = ""
         if use_shadow:
@@ -361,8 +426,11 @@ class ArchCanvas:
         hero: bool,
         vertical: bool,
         text_color: Optional[str],
+        italic: bool = False,
+        font_family: Optional[str] = None,
     ) -> str:
         ink_hex = self.resolve_color(text_color) if text_color else self.theme.palette["ink"]
+        fam = font_family if font_family is not None else self.fonts["ui"]
         font_px = font_pt * 2.0
         lines = [ln for ln in label.split("\n")] if label else []
         sub_px = max(12.0, (font_pt - 1.2) * 2.0) if sublabel else 0.0
@@ -370,21 +438,22 @@ class ArchCanvas:
         total_h = len(lines) * line_h + (sub_px * 1.25 if sublabel else 0.0)
         start_y = txt_cy - total_h * 0.5 + line_h * 0.5
         weight = "600" if (bold or hero) else "500"
+        style_attr = ' font-style="italic"' if italic else ""
 
         text_parts: List[str] = []
         for idx, line in enumerate(lines):
             ly = start_y + idx * line_h + font_px * 0.34
             text_parts.append(
                 f'<text x="{txt_cx:.2f}" y="{ly:.2f}" text-anchor="middle" '
-                f'font-family="{escape(self.fonts["ui"])}" font-size="{font_px:.2f}" '
-                f'font-weight="{weight}" fill="{escape(ink_hex)}">{escape(line)}</text>'
+                f'font-family="{escape(fam)}" font-size="{font_px:.2f}" '
+                f'font-weight="{weight}"{style_attr} fill="{escape(ink_hex)}">{escape(line)}</text>'
             )
         if sublabel:
             sub_y = start_y + len(lines) * line_h + sub_px * 0.28
             muted_hex = self.theme.palette["muted"]
             text_parts.append(
                 f'<text x="{txt_cx:.2f}" y="{sub_y:.2f}" text-anchor="middle" '
-                f'font-family="{escape(self.fonts["ui"])}" font-size="{sub_px:.2f}" '
+                f'font-family="{escape(fam)}" font-size="{sub_px:.2f}" '
                 f'font-weight="500" fill="{escape(muted_hex)}">{escape(sublabel)}</text>'
             )
 
@@ -416,7 +485,6 @@ class ArchCanvas:
             by = max(1.0, y - icon_sz * 0.32)
             frag = render_icon(icon_name, bx, by, size=icon_sz, variant="badge")
         else:
-            # Sleek borderless academic icon without web-UI circle backdrop
             icon_sz = 14.0
             bx = min(self.w - icon_sz - 1.0, x + w - icon_sz * 0.62)
             by = max(1.0, y - icon_sz * 0.30)
@@ -440,9 +508,12 @@ class ArchCanvas:
         hero: bool = False,
         shadow: Optional[bool] = None,
         stroke: Optional[str] = None,
+        stroke_width: Optional[float] = None,
         rx: Optional[float] = None,
         font_pt: float = 7.8,
         bold: bool = False,
+        italic: bool = False,
+        font_family: Optional[str] = None,
         status: Optional[str] = None,
         icon: Optional[str] = None,
         sublabel: Optional[str] = None,
@@ -452,10 +523,15 @@ class ArchCanvas:
         opacity: float = 1.0,
         status_variant: str = "compact",
     ) -> Dict[str, Any]:
-        """Draw a venue-styled rounded neural module box and return its anchors."""
+        """Draw a reference-styled neural module box and return its anchors."""
         rx_val = self.theme.module_rx if rx is None else float(rx)
         fill_hex, stroke_hex, stroke_w, filter_attr = self._resolve_box_style(
-            role=role, white_card=white_card, hero=hero, shadow=shadow, stroke=stroke
+            role=role,
+            white_card=white_card,
+            hero=hero,
+            shadow=shadow,
+            stroke=stroke,
+            stroke_width=stroke_width,
         )
         stroke_attr = (
             f' stroke="{escape(stroke_hex)}" stroke-width="{stroke_w:.2f}"'
@@ -497,6 +573,8 @@ class ArchCanvas:
             hero=hero,
             vertical=vertical,
             text_color=text_color,
+            italic=italic,
+            font_family=font_family,
         )
         if txt_svg:
             parts.append(txt_svg)
@@ -507,6 +585,217 @@ class ArchCanvas:
         self.add(body, layer=layer)
 
         self._add_status_icon(x, y, w, status=status, status_variant=status_variant, opacity=opacity)
+        return _anchor_box(x, y, w, h)
+
+    def layer_stack(
+        self,
+        x: float,
+        y: float,
+        layers: Sequence[Union[Tuple[str, str], Dict[str, Any]]],
+        orientation: str = "horizontal",
+        strip_w: float = 24.0,
+        strip_h: float = 82.0,
+        gap: float = 3.5,
+        rx: Optional[float] = None,
+        stroke: Optional[str] = None,
+        stroke_width: Optional[float] = None,
+        font_pt: float = 7.2,
+        bold: bool = False,
+        italic: bool = False,
+        shadow: Optional[bool] = None,
+        spine: bool = False,
+        layer: str = "nodes",
+    ) -> Dict[str, Any]:
+        """Draw tightly packed sequential CV layers WITHOUT Mermaid arrow clutter.
+
+        Matches PAN-Crafter (`[LayerNorm][SiLU][Conv 3x3]`), FDMamba (`[Linear][LS][GS]`),
+        and S2BNet (`[AvgPool][Flatten][Linear][ReLU][Linear]`), returning overall
+        bounding anchors plus ``"items"`` (individual anchor dicts per layer strip).
+        """
+        if not layers:
+            raise ValueError("layer_stack() requires at least 1 layer item.")
+        orient = orientation.strip().lower()
+        if orient not in ("horizontal", "vertical"):
+            raise ValueError(f"Invalid orientation {orientation!r}. Expected 'horizontal' or 'vertical'.")
+
+        items_out: List[Dict[str, Any]] = []
+        cursor = 0.0
+        for spec in layers:
+            if isinstance(spec, Mapping):
+                lbl = str(spec.get("label", ""))
+                role = str(spec.get("role", "mist"))
+                lw = float(spec.get("w", strip_w))
+                lh = float(spec.get("h", strip_h))
+                item_hero = bool(spec.get("hero", False))
+                item_stroke = spec.get("stroke", stroke)
+                item_tc = spec.get("text_color", None)
+                item_bold = bool(spec.get("bold", bold))
+                item_italic = bool(spec.get("italic", italic))
+                item_vert = bool(spec.get("vertical", orient == "horizontal"))
+            else:
+                lbl, role = str(spec[0]), str(spec[1])
+                lw, lh = float(strip_w), float(strip_h)
+                item_hero = False
+                item_stroke = stroke
+                item_tc = None
+                item_bold = bold
+                item_italic = italic
+                item_vert = orient == "horizontal"
+
+            ix = (x + cursor) if orient == "horizontal" else x
+            iy = y if orient == "horizontal" else (y + cursor)
+            anc = self.module_box(
+                ix,
+                iy,
+                lw,
+                lh,
+                lbl,
+                role=role,
+                vertical=item_vert,
+                hero=item_hero,
+                shadow=shadow,
+                stroke=item_stroke,
+                stroke_width=stroke_width,
+                rx=rx,
+                font_pt=font_pt,
+                bold=item_bold,
+                italic=item_italic,
+                text_color=item_tc,
+                layer=layer,
+            )
+            items_out.append(anc)
+            cursor += (lw if orient == "horizontal" else lh) + gap
+
+        min_x = min(it["x"] for it in items_out)
+        min_y = min(it["y"] for it in items_out)
+        max_x = max(it["x"] + it["w"] for it in items_out)
+        max_y = max(it["y"] + it["h"] for it in items_out)
+        total_w = max_x - min_x
+        total_h = max_y - min_y
+
+        if spine and len(items_out) > 1:
+            ink_hex = self.theme.palette["ink"]
+            if orient == "horizontal":
+                cy = min_y + total_h * 0.5
+                self.add(
+                    f'<line class="layer-stack-spine" x1="{min_x:.2f}" y1="{cy:.2f}" '
+                    f'x2="{max_x:.2f}" y2="{cy:.2f}" stroke="{escape(ink_hex)}" stroke-width="1.15"/>',
+                    layer="connectors",
+                )
+            else:
+                cx = min_x + total_w * 0.5
+                self.add(
+                    f'<line class="layer-stack-spine" x1="{cx:.2f}" y1="{min_y:.2f}" '
+                    f'x2="{cx:.2f}" y2="{max_y:.2f}" stroke="{escape(ink_hex)}" stroke-width="1.15"/>',
+                    layer="connectors",
+                )
+
+        self.add(
+            f'<rect class="cv-layer-stack" x="{min_x:.2f}" y="{min_y:.2f}" '
+            f'width="{total_w:.2f}" height="{total_h:.2f}" fill="none" stroke="none"/>',
+            layer="containers",
+        )
+        out = _anchor_box(min_x, min_y, total_w, total_h)
+        out["items"] = items_out
+        return out
+
+    def tabbed_group(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: str,
+        role: str = "sky",
+        tab_style: str = "top_banner",
+        fill: Optional[str] = None,
+        fill_opacity: float = 0.55,
+        stroke: Optional[str] = None,
+        dashed: bool = True,
+        rx: float = 7.0,
+        title_pt: float = 8.2,
+        title_color: Optional[str] = None,
+        italic_title: bool = False,
+        shadow_tab: bool = False,
+        layer: str = "containers",
+    ) -> Dict[str, Any]:
+        """Draw a FDMamba top-banner or S2BNet floating-pill zoom-in container."""
+        tstyle = tab_style.strip().lower()
+        if tstyle not in ("top_banner", "floating_pill"):
+            raise ValueError(f"Invalid tab_style {tab_style!r}. Expected 'top_banner' or 'floating_pill'.")
+
+        tab_fill = self.resolve_color(role)
+        border_hex = self.resolve_stroke(stroke if stroke is not None else role)
+        dash_attr = ' stroke-dasharray="5.5 3.5"' if dashed else ""
+        cls_attr = ' class="stage-group-dashed"' if dashed else ' class="tabbed-group"'
+
+        if fill is None:
+            body_fill = shade_hex(tab_fill, 1.05) if tstyle == "top_banner" else "none"
+        else:
+            body_fill = self.resolve_color(fill)
+
+        op_attr = (
+            ""
+            if body_fill.lower() in ("none", "transparent") or fill_opacity >= 0.999
+            else f' fill-opacity="{fill_opacity:.2f}"'
+        )
+        title_px = title_pt * 2.0
+        t_ink = self.resolve_color(title_color) if title_color else self.theme.palette["ink"]
+        it_attr = ' font-style="italic"' if italic_title else ""
+
+        if tstyle == "top_banner":
+            banner_h = max(22.0, title_px + 8.0)
+            clip_id = f"banner-clip-{len(self.defs) + 1}"
+            self.defs.append(
+                f'<clipPath id="{clip_id}"><rect x="{x:.2f}" y="{y:.2f}" '
+                f'width="{w:.2f}" height="{h:.2f}" rx="{rx:.2f}"/></clipPath>'
+            )
+            self.add(
+                f'<g>'
+                f'<rect x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{h:.2f}" '
+                f'rx="{rx:.2f}" ry="{rx:.2f}" fill="{escape(body_fill)}"{op_attr} stroke="none"/>'
+                f'<rect x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{banner_h:.2f}" '
+                f'fill="{escape(tab_fill)}" fill-opacity="0.88" clip-path="url(#{clip_id})"/>'
+                f'<rect{cls_attr} x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{h:.2f}" '
+                f'rx="{rx:.2f}" ry="{rx:.2f}" fill="none" stroke="{escape(border_hex)}" '
+                f'stroke-width="1.20"{dash_attr}/>'
+                f"</g>",
+                layer=layer,
+            )
+            self.add(
+                f'<text x="{x + w * 0.5:.2f}" y="{y + banner_h * 0.5 + title_px * 0.34:.2f}" '
+                f'text-anchor="middle" font-family="{escape(self.fonts["title"])}" '
+                f'font-size="{title_px:.2f}" font-weight="700"{it_attr} fill="{escape(t_ink)}">'
+                f"{escape(title)}</text>",
+                layer="labels",
+            )
+        else:
+            # S2BNet style: dashed frame + centered floating pill sitting right on top border
+            outer_stroke = self.resolve_stroke(stroke) if stroke is not None else self.theme.palette["stage_border"]
+            self.add(
+                f'<rect{cls_attr} x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{h:.2f}" '
+                f'rx="{rx:.2f}" ry="{rx:.2f}" fill="{escape(body_fill)}"{op_attr} '
+                f'stroke="{escape(outer_stroke)}" stroke-width="1.20"{dash_attr}/>',
+                layer=layer,
+            )
+            pill_w = min(w - 20.0, max(68.0, len(title) * title_px * 0.56 + 26.0))
+            pill_h = max(22.0, title_px + 8.0)
+            px = x + (w - pill_w) * 0.5
+            py = y - pill_h * 0.5
+            filt = ' filter="url(#pill-shadow)"' if shadow_tab else ""
+            self.add(
+                f'<g class="floating-tab">'
+                f'<rect x="{px:.2f}" y="{py:.2f}" width="{pill_w:.2f}" height="{pill_h:.2f}" '
+                f'rx="4.8" fill="{escape(tab_fill)}" stroke="{escape(border_hex)}" '
+                f'stroke-width="1.25"{filt}/>'
+                f'<text x="{px + pill_w * 0.5:.2f}" y="{py + pill_h * 0.5 + title_px * 0.34:.2f}" '
+                f'text-anchor="middle" font-family="{escape(self.fonts["title"])}" '
+                f'font-size="{title_px:.2f}" font-weight="700"{it_attr} fill="{escape(t_ink)}">'
+                f"{escape(title)}</text>"
+                f"</g>",
+                layer="labels",
+            )
+
         return _anchor_box(x, y, w, h)
 
     def trapezoid_box(
@@ -828,7 +1117,6 @@ class ArchCanvas:
             rep_w = max(24.0, len(repeat) * rep_px * 0.62 + (4.0 if rstyle == "inline_crimson" else 12.0))
             rep_h = rep_px + (2.0 if rstyle == "inline_crimson" else 6.0)
 
-            # Avoid horizontal collision with top/top-center title automatically.
             if rpos == "auto":
                 top_collision = bool(title) and pos in ("top", "top-center", "center") and (
                     title_right_edge + 12.0 > x + w - rep_w - 8.0
@@ -838,7 +1126,7 @@ class ArchCanvas:
                 eff_rpos = rpos
 
             if rstyle == "inline_crimson":
-                crimson = self.theme.palette.get("accent2", "#B83B3A")
+                crimson = self.theme.palette.get("crimson", self.theme.palette.get("accent2", "#B83B3A"))
                 rx_tx = x + w - 8.0
                 ry_ty = (y + h - 7.5) if eff_rpos == "bottom-right" else (y + rep_px + 2.5)
                 self.add(
@@ -1143,13 +1431,13 @@ class ArchCanvas:
         row_h = max(icon_size, font_px)
         row_gap = 6.0
 
-        # Compute per-item content width (symbol + text) and auto-compress gap or wrap rows to prevent overflow.
         op_keys = {"+", "-", "−", "*", "x", "×", ".", "c", "add", "sub", "minus", "mul", "dot", "concat", "⊕", "⊖", "⊗", "⊙", "©"}
+        char_factor = 0.48 if "times" in self.fonts["ui"].lower() or "stix" in self.fonts["ui"].lower() else 0.54
         item_widths: List[float] = []
         for raw_k, text in items:
             nk = raw_k.strip().lower()
             sym_w = icon_size if (nk in op_keys or nk in ICON_NAMES or nk in _STATUS_TO_ICON) else (icon_size + 3.0)
-            item_widths.append(sym_w + 5.5 + len(text) * font_px * 0.54)
+            item_widths.append(sym_w + 5.0 + len(text) * font_px * char_factor)
 
         avail_w = float(max_width) if max_width is not None else max(120.0, self.w - 16.0)
         inner_avail = max(80.0, avail_w - padding_x * 2.0)
@@ -1203,7 +1491,6 @@ class ArchCanvas:
         else:
             left_x = float(x)
 
-        # Guard against overflowing viewBox [0, self.w]
         if left_x < 6.0:
             left_x = 6.0
         if left_x + total_w > self.w - 6.0:
@@ -1239,7 +1526,6 @@ class ArchCanvas:
                 iy = cy - icon_size * 0.5
 
                 if low_k in op_keys and var_key != "badge":
-                    # Crisp thin-line academic operator circle (QuatPanNet / Pan-Mamba style)
                     r_op = icon_size * 0.45
                     ocx = cursor_x + r_op + 0.5
                     arm = r_op * 0.50
@@ -1282,7 +1568,12 @@ class ArchCanvas:
                     sym_w = icon_size
                 else:
                     sw_fill = self.resolve_color(key)
-                    sw_stroke = self.resolve_stroke(key) if self.theme.module_stroke_mode != "none" else "none"
+                    if self.theme.module_stroke_mode == "ink":
+                        sw_stroke = ink_hex
+                    elif self.theme.module_stroke_mode != "none":
+                        sw_stroke = self.resolve_stroke(key)
+                    else:
+                        sw_stroke = "none"
                     sw_attr = f' stroke="{escape(sw_stroke)}" stroke-width="0.9"' if sw_stroke != "none" else ' stroke="none"'
                     sw_w = icon_size + 3.0
                     parts.append(
@@ -1360,7 +1651,7 @@ class ArchCanvas:
         halo: bool = False,
         layer: str = "labels",
     ) -> None:
-        """Render a math/tensor label supporting ``_{sub}``, ``^{sup}``, ``_x``, ``^x``."""
+        """Render a math/tensor label supporting ``_{sub}``, ``^{sup}``, ``\\hat{x}``, ``\\bar{A}``."""
         font_px = font_pt * 2.0
         sub_px = max(12.0, round(font_px * 0.78, 2))
         fill_hex = self._resolve_line_color(color)

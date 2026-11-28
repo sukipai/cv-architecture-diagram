@@ -245,39 +245,39 @@ class TestRenderAuditAndFetch(unittest.TestCase):
         from render_and_audit import audit_svg, main as audit_main
         import tensors as T
 
-        # 1. Nested dashed containers (depth=2) vs side-by-side single-level dashed containers
-        c_nested = ArchCanvas(venue="cvpr", layout="double", height_pt=140)
-        c_nested.stage_group(20, 20, 400, 180, title="Outer")
-        c_nested.stage_group(40, 55, 360, 120, title="Inner")
-        rep_nested = audit_svg(ET.fromstring(c_nested.to_svg()), width_pt=c_nested.width_pt, de_ai=True)
-        self.assertEqual(rep_nested["max_dashed_depth"], 2)
-        self.assertEqual(len(rep_nested["nested_dashed_containers"]), 1)
-        self.assertFalse(rep_nested["passed"])
+        # 1. Authentic 2-level dashed containers + thin #14171A ink borders + 3+ semantic colors MUST PASS!
+        c_authentic = ArchCanvas(venue="tgrs", layout="double", height_pt=160, style="classic_ink")
+        c_authentic.stage_group(20, 15, 520, 220, title="Macro Pipeline", fill="mat_cream")
+        c_authentic.tabbed_group(40, 50, 220, 150, title="HFEM", role="sky", tab_style="top_banner")
+        c_authentic.tabbed_group(285, 50, 220, 150, title="LFMM", role="peach", tab_style="top_banner")
+        c_authentic.layer_stack(60, 95, [("Conv", "mint"), ("Sigmoid", "lavender"), ("CA", "sky")], strip_w=24, strip_h=72)
+        c_authentic.arrow([(260, 120), (285, 120)], color="#1D5FA7", label="Blue")
+        c_authentic.arrow([(260, 150), (285, 150)], color="#D96B27", label="Orange")
+        c_authentic.arrow([(260, 180), (285, 180)], color="#C92A2A", label="Crimson")
+        rep_auth = audit_svg(ET.fromstring(c_authentic.to_svg()), width_pt=c_authentic.width_pt, de_ai=True)
+        self.assertEqual(rep_auth["max_dashed_depth"], 2)
+        self.assertEqual(rep_auth["nested_dashed_containers"], [])
+        self.assertEqual(rep_auth["heavy_black_cards"], [])
+        self.assertTrue(rep_auth["passed"], f"Authentic CV hierarchy failed audit: {rep_auth['warnings']}")
 
-        c_flat = ArchCanvas(venue="cvpr", layout="double", height_pt=140)
-        c_flat.stage_group(20, 20, 220, 160, title="Stage A")
-        c_flat.stage_group(260, 20, 220, 160, title="Stage B")
-        rep_flat = audit_svg(ET.fromstring(c_flat.to_svg()), width_pt=c_flat.width_pt, de_ai=True)
-        self.assertEqual(rep_flat["max_dashed_depth"], 1)
-        self.assertEqual(rep_flat["nested_dashed_containers"], [])
-        self.assertTrue(rep_flat["passed"])
+        # Extreme 4-level Russian-doll dashed nesting is still caught
+        c_extreme = ArchCanvas(venue="cvpr", layout="double", height_pt=180)
+        c_extreme.stage_group(10, 10, 500, 280)
+        c_extreme.stage_group(25, 25, 460, 240)
+        c_extreme.stage_group(40, 40, 420, 200)
+        c_extreme.stage_group(55, 55, 380, 160)
+        rep_ext = audit_svg(ET.fromstring(c_extreme.to_svg()), width_pt=c_extreme.width_pt, de_ai=True)
+        self.assertGreaterEqual(rep_ext["max_dashed_depth"], 4)
+        self.assertFalse(rep_ext["passed"])
 
-        # 2. >2 chromatic accent hues on text/arrows vs <=2 muted accents + charcoal ink
-        c_rainbow = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
-        c_rainbow.arrow([(30, 50), (150, 50)], color="#2563EB", label="Blue")
-        c_rainbow.arrow([(180, 50), (300, 50)], color="#DC2626", label="Red")
-        c_rainbow.arrow([(330, 50), (450, 50)], color="#16A34A", label="Green")
-        rep_rain = audit_svg(ET.fromstring(c_rainbow.to_svg()), width_pt=c_rainbow.width_pt, de_ai=True)
-        self.assertGreater(len(rep_rain["accent_colors_used"]), 2)
-        self.assertFalse(rep_rain["passed"])
-
-        c_restrained = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
-        c_restrained.arrow([(30, 50), (150, 50)], color="ink", label="Main")
-        c_restrained.arrow([(180, 50), (300, 50)], color="accent", label="Aux")
-        c_restrained.arrow([(330, 50), (450, 50)], color="accent2", label="Skip")
-        rep_rest = audit_svg(ET.fromstring(c_restrained.to_svg()), width_pt=c_restrained.width_pt, de_ai=True)
-        self.assertLessEqual(len(rep_rest["accent_colors_used"]), 2)
-        self.assertTrue(rep_rest["passed"], f"Unexpected warnings: {rep_rest['warnings']}")
+        # 2. Pure box-and-arrow Mermaid flowchart (10 boxes, 9 arrows, 0 images/3D/layer_stack) is flagged
+        c_flow = ArchCanvas(venue="cvpr", layout="double", height_pt=160)
+        boxes = [c_flow.module_box(20 + i * 92, 60, 74, 38, f"Step {i}") for i in range(10)]
+        for i in range(9):
+            c_flow.arrow([boxes[i]["right"], boxes[i + 1]["left"]])
+        rep_flow = audit_svg(ET.fromstring(c_flow.to_svg()), width_pt=c_flow.width_pt, de_ai=True)
+        self.assertTrue(rep_flow["pure_box_flowchart"])
+        self.assertFalse(rep_flow["passed"])
 
         # 3. >3 circular Web-UI badge icons vs <=3
         c_badges = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
@@ -286,13 +286,6 @@ class TestRenderAuditAndFetch(unittest.TestCase):
         rep_badges = audit_svg(ET.fromstring(c_badges.to_svg()), width_pt=c_badges.width_pt, de_ai=True)
         self.assertEqual(rep_badges["web_badge_icon_count"], 4)
         self.assertFalse(rep_badges["passed"])
-
-        c_few = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
-        for i, name in enumerate(("snowflake", "flame", "lock")):
-            c_few.add(render_icon(name, x=30 + i * 50, y=40, size=24, variant="badge"), layer="nodes")
-        rep_few = audit_svg(ET.fromstring(c_few.to_svg()), width_pt=c_few.width_pt, de_ai=True)
-        self.assertEqual(rep_few["web_badge_icon_count"], 3)
-        self.assertTrue(rep_few["passed"])
 
         # 4. Synthetic vector image_card proxy vs real embedded image + CLI --de-ai gate
         c_proxy = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
@@ -313,9 +306,7 @@ class TestRenderAuditAndFetch(unittest.TestCase):
 
             proxy_svg = tmp_dir / "proxy.svg"
             c_proxy.save(proxy_svg)
-            # Without --de-ai, strict checks only hard print/geometry -> passes (0)
             self.assertEqual(audit_main([str(proxy_svg), "--venue", "cvpr", "--audit-only", "--strict"]), 0)
-            # With --de-ai, strict catches synthetic vector proxy -> fails (1)
             self.assertEqual(
                 audit_main([str(proxy_svg), "--venue", "cvpr", "--audit-only", "--strict", "--de-ai"]),
                 1,

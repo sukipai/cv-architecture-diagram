@@ -29,6 +29,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 from canvas import ArchCanvas
+import cv_ops as CV
 from icons import ICON_NAMES, render_icon
 from render_and_audit import render_pdf_and_png
 import tensors as T
@@ -349,28 +350,29 @@ def build_specimen_tensors() -> ArchCanvas:
     _showcase_card(c, 854, r2_y, 116, r2_h, "12. noise_map")
     T.noise_map(c, 880, r2_y + 50, w=64, h=64, seed=42, intensity=0.9, label="x_T")
 
-    # ---------------- Row 3 (y=404..574, h=170): Scientific Proxies & grid_cube_3d ----------------
+    # ---------------- Row 3 (y=404..574, h=170): Real Computed cv_ops Visuals + grid_cube_3d ----------------
     r3_y, r3_h = 404.0, 170.0
+    scene = CV.synthesize_test_scene(112, seed=7)
+    mods = CV.derive_pan_lrms_hrms(scene, ratio=4)
+    fft_img = CV.compute_fft_spectrum(scene, cmap="viridis")
+    dwt_img = CV.compute_wavelet_subbands(scene)["composite"]
+    hp_img = CV.compute_highpass_residual(scene, mode="edge_dark")
 
-    # 13a. image_card (all 7 De-AI realistic scientific domain proxies)
-    _showcase_card(c, 20, r3_y, 646, r3_h, "13a. image_card (Scientific Domain Proxies & Multi-Band Stacking)")
-    proxies = [
-        ("pan", 0, "PAN"),
-        ("lrms", 3, "LRMS ×4"),
-        ("hrms", 3, "HRMS ×4"),
-        ("ir", 0, "IR Thermal"),
-        ("vi", 0, "VI Urban"),
-        ("sr_lr", 0, "SR-LR"),
-        ("sr_hr", 0, "SR-HR"),
-    ]
-    px = 36.0
-    for p_mode, stk, cap in proxies:
-        T.image_card(c, px, r3_y + 54, 58, 58, proxy=p_mode, stacked=stk, caption=cap)
-        px += 89.0
+    # 13a. cv_ops Real Computed CV Signals & 3D Sheared Slabs (Preferred over vector proxies)
+    _showcase_card(c, 20, r3_y, 646, r3_h, "13a. cv_ops Real Computed Signals, 3D Sheared Slabs & Mechanism Insets")
+    CV.perspective_image_slab(c, 38, r3_y + 52, 54, 54, mods["pan"], shear_y=-0.16, slices=1, label="3D PAN")
+    CV.perspective_image_slab(c, 120, r3_y + 54, 52, 52, mods["lrms"], shear_y=-0.16, slices=4, label="3D LRMS")
+    CV.real_image_tile(c, 214, r3_y + 50, 56, 56, fft_img, label="Real FFT")
+    CV.real_image_tile(c, 294, r3_y + 50, 56, 56, dwt_img, label="Haar DWT")
+    CV.real_image_tile(c, 374, r3_y + 50, 56, 56, hp_img, inline_tag="x_H", label="Residual")
+    CV.deformable_sampling_inset(c, 454, r3_y + 50, 56, 56, mods["lms"], mode="rotated")
+    c.label(482, r3_y + 121, "Deform 3×3", font_pt=6.4, color="ink", bold=True)
+    CV.render_numbered_patch_grid(c, 534, r3_y + 50, 56, 56, scene, rows=4, cols=4, label="Patches", math_caption=False)
+    c.layer_stack(608, r3_y + 46, [("LN", "lavender"), ("Conv", "mint")], strip_w=20, strip_h=64, gap=3.0, stroke="#14171A", font_pt=6.4)
     c.label(
         343,
         r3_y + 154,
-        "Prefer real/physically derived images via img_path=... (vector proxies are fallback only)",
+        "Compute real FFT / DWT / residuals / 3D slabs from workspace images via cv_ops.py (numpy + cv2)",
         font_pt=6.3,
         color="muted",
         anchor="middle",

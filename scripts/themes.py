@@ -1,19 +1,28 @@
-"""Multi-venue theme system for hand-crafted academic CV architecture diagrams.
+"""Physical LaTeX print geometry & reference-driven style presets for CV diagrams.
 
-Provides exact physical LaTeX print geometry (2 SVG units = 1 CSS/PDF pt) and
-restrained, Illustrator/PowerPoint-grade academic palettes across 8 top-tier
-AI/CV conferences & IEEE journals (CVPR, ICCV, ECCV, NeurIPS, ICML, ICLR,
-IEEE TPAMI, IEEE TGRS)—using serif publication titles/math, crisp sans module
-labels, academic corner radii (rx 4.5–6.0), and zero heavy solid black borders.
+Separates two orthogonal concerns:
+1. **Exact Venue Print Width (`venue` + `layout`)**: Locks exact physical LaTeX
+   column/page widths (`2 SVG units = 1 CSS/PDF pt`, `1 in = 72 pt`) across 8
+   conferences and IEEE journals (CVPR, ICCV, ECCV, NeurIPS, ICML, ICLR, TPAMI, TGRS).
+2. **Reference-Driven Visual Craft (`STYLE_PRESETS` + custom overrides)**: Visual
+   strokes, typography (serif vs. sans), corner radii (`rx`), shadows, and color
+   palettes should match the chosen reference paper figure (`FDMamba`, `PAN-Crafter`,
+   `S2BNet`, `ARNet`, `ScaleFormer`, etc.) rather than forcing one house style per venue.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Dict, Optional
+from dataclasses import dataclass, replace
+from typing import Any, Dict, Mapping, Optional
 
 DEFAULT_FONTS: Dict[str, str] = {
     "ui": "'Helvetica Neue', Arial, sans-serif",
     "title": "'STIXGeneral', 'Times New Roman', Georgia, serif",
+    "math": "'STIXGeneral', 'Times New Roman', Georgia, serif",
+}
+
+SERIF_FONTS: Dict[str, str] = {
+    "ui": "'Times New Roman', 'STIXGeneral', Georgia, serif",
+    "title": "'Times New Roman', 'STIXGeneral', Georgia, serif",
     "math": "'STIXGeneral', 'Times New Roman', Georgia, serif",
 }
 
@@ -49,7 +58,7 @@ _LAYOUT_ALIASES: Dict[str, str] = {
 
 @dataclass(frozen=True)
 class VenueTheme:
-    """Visual identity and print geometry configuration for one publication venue."""
+    """Visual configuration & defaults (can be overridden per reference figure)."""
 
     venue: str
     display_name: str
@@ -58,13 +67,223 @@ class VenueTheme:
     palette: Dict[str, str]
     strokes: Dict[str, str]
     module_rx: float
-    module_stroke_mode: str  # "none" | "tinted" | "neutral_hero"
+    module_stroke_mode: str  # "ink" | "tinted" | "none" | "white_card" | "neutral_hero"
     module_stroke_width: float
     shadow_enabled: bool
     fonts: Dict[str, str]
     bg: str = "#FFFFFF"
 
 
+# ---------------------------------------------------------------------------
+# Reference-Driven Craft Presets (match your chosen reference figure first!)
+# ---------------------------------------------------------------------------
+STYLE_PRESETS: Dict[str, VenueTheme] = {
+    # 1. FDMamba / PAN-Crafter / DDIF Visio-Illustrator classic:
+    # Crisp thin dark ink borders (~0.5pt) + whisper-pastel fills + Times/STIX serif labels.
+    "classic_ink": VenueTheme(
+        venue="custom",
+        display_name="Classic Ink & Serif (FDMamba / PAN-Crafter)",
+        archetype="Crisp Fine Dark Ink Stroke + Serif Typography",
+        default_layout="double",
+        palette={
+            "sky": "#DCEBFA",
+            "butter": "#FDF0C4",
+            "mint": "#DDF0E2",
+            "blush": "#FAE4EA",
+            "lavender": "#EAE4F8",
+            "peach": "#FDE8D6",
+            "mist": "#ECEFF3",
+            "surface": "#F7F9FB",
+            "neutral": "#F4F5F7",
+            "primary": "#DCEBFA",
+            "mat_cream": "#FFF9EB",
+            "mat_sky": "#EBF5FC",
+            "mat_peach": "#FDF1E6",
+            "ink": "#14171A",
+            "muted": "#4E5661",
+            "accent": "#1D5FA7",
+            "accent2": "#D96B27",
+            "crimson": "#C92A2A",
+            "stage_border": "#3F4752",
+            "white": "#FFFFFF",
+        },
+        strokes={
+            "sky": "#3B78B8",
+            "butter": "#C29B38",
+            "mint": "#4B8F69",
+            "blush": "#C46B84",
+            "lavender": "#7A68B8",
+            "peach": "#D47A3E",
+            "mist": "#8B95A2",
+            "surface": "#B8C0CC",
+            "neutral": "#9AA3AF",
+            "primary": "#1D5FA7",
+            "mat_cream": "#D9C282",
+            "mat_sky": "#5B9BD5",
+            "mat_peach": "#E08E55",
+            "ink": "#14171A",
+            "muted": "#4E5661",
+            "accent": "#1D5FA7",
+            "accent2": "#D96B27",
+            "crimson": "#C92A2A",
+            "stage_border": "#3F4752",
+        },
+        module_rx=3.6,
+        module_stroke_mode="ink",
+        module_stroke_width=1.05,
+        shadow_enabled=False,
+        fonts=dict(SERIF_FONTS),
+    ),
+    # 2. S2BNet / OTFM / QuatPanNet style:
+    # Distinct saturated tone-on-tone borders + optional soft elevation + crisp capsules.
+    "tinted_crisp": VenueTheme(
+        venue="custom",
+        display_name="Tinted Crisp Capsules (S2BNet / OTFM)",
+        archetype="Distinct Tinted Borders + Subtle Card Depth",
+        default_layout="double",
+        palette={
+            "sky": "#E4EFFC",
+            "butter": "#FDF5D2",
+            "mint": "#E3F4EA",
+            "blush": "#FBE5EA",
+            "lavender": "#EFEAF9",
+            "peach": "#FCE8D8",
+            "mist": "#ECEEF1",
+            "surface": "#F7F8FA",
+            "neutral": "#F1F3F6",
+            "primary": "#E4EFFC",
+            "ink": "#1B1F24",
+            "muted": "#525A65",
+            "accent": "#285EA8",
+            "accent2": "#C93B4B",
+            "stage_border": "#22324A",
+            "white": "#FFFFFF",
+        },
+        strokes={
+            "sky": "#3A72B8",
+            "butter": "#C4952B",
+            "mint": "#3E8E68",
+            "blush": "#C93B4B",
+            "lavender": "#7660B5",
+            "peach": "#C86B36",
+            "mist": "#8D95A0",
+            "surface": "#BFC6D0",
+            "neutral": "#9AA2AE",
+            "primary": "#285EA8",
+            "ink": "#1B1F24",
+            "muted": "#525A65",
+            "accent": "#285EA8",
+            "accent2": "#C93B4B",
+            "stage_border": "#22324A",
+        },
+        module_rx=4.8,
+        module_stroke_mode="tinted",
+        module_stroke_width=1.20,
+        shadow_enabled=True,
+        fonts=dict(SERIF_FONTS),
+    ),
+    # 3. ARNet / TOP / PanBase style:
+    # Crisp white rounded cards with clean colored borders and airy contrast.
+    "white_card": VenueTheme(
+        venue="custom",
+        display_name="White Card + Colored Stroke (ARNet / TOP)",
+        archetype="Crisp White Cards with Semantic Colored Outlines",
+        default_layout="double",
+        palette={
+            "sky": "#EEF5FC",
+            "butter": "#FEF9E6",
+            "mint": "#ECF8F2",
+            "blush": "#FDF0F3",
+            "lavender": "#F3EFFB",
+            "peach": "#FEF2EB",
+            "mist": "#F3F5F8",
+            "surface": "#F8FAFC",
+            "neutral": "#FFFFFF",
+            "primary": "#EEF5FC",
+            "ink": "#1C2026",
+            "muted": "#57606A",
+            "accent": "#2E6DA4",
+            "accent2": "#D9654C",
+            "stage_border": "#5C6672",
+            "white": "#FFFFFF",
+        },
+        strokes={
+            "sky": "#5B94C6",
+            "butter": "#C89D3C",
+            "mint": "#439284",
+            "blush": "#D9654C",
+            "lavender": "#7D66B5",
+            "peach": "#D97948",
+            "mist": "#9AA4B2",
+            "surface": "#C4CBD4",
+            "neutral": "#9AA4B2",
+            "primary": "#2E6DA4",
+            "ink": "#1C2026",
+            "muted": "#57606A",
+            "accent": "#2E6DA4",
+            "accent2": "#D9654C",
+            "stage_border": "#5C6672",
+        },
+        module_rx=4.5,
+        module_stroke_mode="white_card",
+        module_stroke_width=1.35,
+        shadow_enabled=True,
+        fonts=dict(DEFAULT_FONTS),
+    ),
+    # 4. ScaleFormer / Pan-Mamba style:
+    # Borderless soft pastel capsules on pure white with thin dashed stage frames.
+    "soft_pill": VenueTheme(
+        venue="custom",
+        display_name="Borderless Pastel Pill (ScaleFormer / Pan-Mamba)",
+        archetype="Soft Borderless Capsules + Dashed Group Frames",
+        default_layout="double",
+        palette={
+            "sky": "#DBEAFE",
+            "butter": "#FEF3C7",
+            "mint": "#DCFCE7",
+            "blush": "#FCE7F3",
+            "lavender": "#EDE9FE",
+            "peach": "#FFEDD5",
+            "mist": "#F1F5F9",
+            "surface": "#F8FAFC",
+            "neutral": "#F8FAFC",
+            "primary": "#DBEAFE",
+            "ink": "#1E2329",
+            "muted": "#5C6470",
+            "accent": "#2B5F9E",
+            "accent2": "#C0392B",
+            "stage_border": "#374151",
+            "white": "#FFFFFF",
+        },
+        strokes={
+            "sky": "#7BA7E0",
+            "butter": "#D4AB4C",
+            "mint": "#68B888",
+            "blush": "#D484A8",
+            "lavender": "#9884D4",
+            "peach": "#DA9260",
+            "mist": "#CBD5E1",
+            "surface": "#CBD5E1",
+            "neutral": "#CBD5E1",
+            "primary": "#2B5F9E",
+            "ink": "#1E2329",
+            "muted": "#5C6470",
+            "accent": "#2B5F9E",
+            "accent2": "#C0392B",
+            "stage_border": "#374151",
+        },
+        module_rx=5.5,
+        module_stroke_mode="none",
+        module_stroke_width=0.0,
+        shadow_enabled=False,
+        fonts=dict(DEFAULT_FONTS),
+    ),
+}
+
+
+# ---------------------------------------------------------------------------
+# Default Venue Baselines (kept for backwards compatibility when style=None)
+# ---------------------------------------------------------------------------
 THEMES: Dict[str, VenueTheme] = {
     "cvpr": VenueTheme(
         venue="cvpr",
@@ -462,11 +681,103 @@ def resolve_layout(venue: str, layout: Optional[str] = None) -> str:
 
 
 def get_theme(venue: str, layout: Optional[str] = None) -> VenueTheme:
-    """Return the VenueTheme for the requested venue (validating layout if given)."""
+    """Return the baseline VenueTheme for the requested venue."""
     v = _normalize_venue(venue)
     if layout is not None:
         resolve_layout(v, layout)
     return THEMES[v]
+
+
+def get_style_preset(style_name: str) -> VenueTheme:
+    """Return one of the reference-driven craft presets in ``STYLE_PRESETS``."""
+    key = style_name.strip().lower()
+    if key in STYLE_PRESETS:
+        return STYLE_PRESETS[key]
+    if key in THEMES:
+        return THEMES[key]
+    valid = ", ".join(sorted(STYLE_PRESETS.keys()))
+    raise ValueError(f"Unknown style preset {style_name!r}. Valid presets: {valid}")
+
+
+def build_reference_theme(
+    venue: str = "cvpr",
+    style: Optional[Any] = None,
+    palette: Optional[Mapping[str, str]] = None,
+    strokes: Optional[Mapping[str, str]] = None,
+    font_mode: Optional[str] = None,
+    fonts: Optional[Mapping[str, str]] = None,
+    module_rx: Optional[float] = None,
+    stroke_mode: Optional[str] = None,
+    stroke_width: Optional[float] = None,
+    shadow_enabled: Optional[bool] = None,
+    bg: Optional[str] = None,
+) -> VenueTheme:
+    """Compose a custom theme matching a specific reference figure's Style DNA.
+
+    Keeps ``venue`` solely for physical print geometry while letting ``style``
+    (e.g., ``'classic_ink'``, ``'tinted_crisp'``, ``'white_card'``, ``'soft_pill'``,
+    or a custom dict/VenueTheme) and explicit overrides dictate visual aesthetics.
+    """
+    base_venue = get_theme(venue)
+    if style is None:
+        cur = base_venue
+    elif isinstance(style, VenueTheme):
+        cur = replace(style, venue=base_venue.venue, default_layout=base_venue.default_layout)
+    elif isinstance(style, str):
+        preset = get_style_preset(style)
+        cur = replace(
+            preset,
+            venue=base_venue.venue,
+            display_name=f"{base_venue.display_name} ({preset.display_name})",
+            default_layout=base_venue.default_layout,
+        )
+    elif isinstance(style, Mapping):
+        cur = base_venue
+        palette = dict(style.get("palette", {})) if palette is None else {**style.get("palette", {}), **palette}
+        strokes = dict(style.get("strokes", {})) if strokes is None else {**style.get("strokes", {}), **strokes}
+        font_mode = style.get("font_mode", font_mode)
+        module_rx = style.get("module_rx", module_rx)
+        stroke_mode = style.get("stroke_mode", stroke_mode)
+        stroke_width = style.get("stroke_width", stroke_width)
+        shadow_enabled = style.get("shadow_enabled", shadow_enabled)
+        bg = style.get("bg", bg)
+    else:
+        raise TypeError(f"Unsupported style type: {type(style)!r}")
+
+    merged_pal = dict(cur.palette)
+    if palette:
+        merged_pal.update({str(k).lower(): str(v) for k, v in palette.items()})
+
+    merged_strokes = dict(cur.strokes)
+    if strokes:
+        merged_strokes.update({str(k).lower(): str(v) for k, v in strokes.items()})
+
+    merged_fonts = dict(cur.fonts)
+    if font_mode is not None:
+        fm = font_mode.strip().lower()
+        if fm == "serif":
+            merged_fonts = dict(SERIF_FONTS)
+        elif fm == "sans":
+            merged_fonts = dict(DEFAULT_FONTS)
+        else:
+            raise ValueError(f"Invalid font_mode {font_mode!r}. Expected 'serif' or 'sans'.")
+    if fonts:
+        merged_fonts.update({str(k): str(v) for k, v in fonts.items()})
+
+    return VenueTheme(
+        venue=base_venue.venue,
+        display_name=cur.display_name,
+        archetype=cur.archetype,
+        default_layout=base_venue.default_layout,
+        palette=merged_pal,
+        strokes=merged_strokes,
+        module_rx=cur.module_rx if module_rx is None else float(module_rx),
+        module_stroke_mode=cur.module_stroke_mode if stroke_mode is None else str(stroke_mode).strip().lower(),
+        module_stroke_width=cur.module_stroke_width if stroke_width is None else float(stroke_width),
+        shadow_enabled=cur.shadow_enabled if shadow_enabled is None else bool(shadow_enabled),
+        fonts=merged_fonts,
+        bg=cur.bg if bg is None else str(bg),
+    )
 
 
 def get_width_pt(venue: str, layout: Optional[str] = None) -> float:
@@ -501,9 +812,13 @@ def shade_hex(hex_color: str, factor: float) -> str:
 __all__ = [
     "DEFAULT_FONTS",
     "DEFAULT_LAYOUT",
+    "SERIF_FONTS",
+    "STYLE_PRESETS",
     "THEMES",
     "VENUE_LAYOUTS",
     "VenueTheme",
+    "build_reference_theme",
+    "get_style_preset",
     "get_theme",
     "get_width_pt",
     "resolve_layout",
