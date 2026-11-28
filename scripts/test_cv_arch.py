@@ -174,25 +174,26 @@ class TestEndToEndStrictRender(unittest.TestCase):
         c = ArchCanvas(
             venue="tgrs",
             layout="double",
-            height_pt=210.0,
+            height_pt=240.0,
             style="classic_ink",
             palette={"custom_mint": "#DDF0E2"},
         )
-        slab = CV.perspective_image_slab(c, 26, 46, 62, 62, mods["lrms"], slices=4, label="L^U", math_caption=True)
-        tile = CV.real_image_tile(c, 130, 44, 58, 58, hp, inline_tag="x_H", label="FFT/HP")
+        slab = CV.spectral_slab(c, 26, 46, 60, 60, mods["lrms"], slices=4, label="L^U", math_caption=True)
+        wstack = CV.wavelet_subband_stack(c, 128, 24, scene, bands=("HL", "LH", "HH", "LL"), tile_w=40, tile_h=40, gap=4.0)
+        mstrip = CV.multiscale_pool_strip(c, 194, 24, scene, scales=(2, 4, 8), base_size=46.0, gap=7.0)
         stk = c.layer_stack(
-            224,
+            266,
             40,
             [("LayerNorm", "lavender"), ("SiLU", "custom_mint"), ("Conv 3×3", "mist")],
-            strip_w=24,
+            strip_w=22,
             strip_h=72,
             gap=3.5,
             spine=True,
         )
         tab = c.tabbed_group(
-            335,
-            28,
-            310,
+            365,
+            24,
+            320,
             150,
             "Frequency-Guided Block (FGMB)",
             role="peach",
@@ -200,13 +201,13 @@ class TestEndToEndStrictRender(unittest.TestCase):
             italic_title=True,
             shadow_tab=True,
         )
-        pgrid = CV.render_numbered_patch_grid(c, 352, 54, 62, 62, scene, rows=4, cols=4, label=r"\hat{x}_H")
-        deform = CV.deformable_sampling_inset(c, 434, 54, 62, 62, mods["lms"], mode="rotated")
+        pgrid = CV.render_numbered_patch_grid(c, 380, 50, 62, 62, scene, rows=4, cols=4, label=r"\hat{x}_H")
+        deform = CV.deformable_sampling_inset(c, 460, 50, 62, 62, mods["lms"], mode="rotated")
         eq = CV.rich_math(
             c,
-            514,
-            54,
-            118,
+            540,
+            50,
+            130,
             62,
             [
                 r"\bar{A}, \bar{B} = \exp(\Delta A)",
@@ -216,15 +217,23 @@ class TestEndToEndStrictRender(unittest.TestCase):
             bg="#F4F5F7",
             border="#14171A",
         )
-        c.arrow([slab["right"], tile["left"]])
-        c.arrow([tile["right"], stk["left"]])
+        c.legend_card(
+            710,
+            40,
+            280,
+            [("+", "Add"), ("*", "Gate"), ("arrow", "Flow"), ("custom_mint", "SiLU"), ("lavender", "Norm"), ("peach", "FGMB")],
+            cols=3,
+        )
+        c.arrow([slab["right"], wstack["items"]["HL"]["left"]])
+        c.arrow([wstack["items"]["LL"]["right"], mstrip["scale_anchors"][0]["left"]])
+        c.arrow([mstrip["scale_anchors"][0]["right"], stk["left"]])
         c.arrow([pgrid["right"], deform["left"]])
         c.arrow([deform["right"], eq["left"]])
 
         root = ET.fromstring(c.to_svg())
         rep_static = audit_svg(root, width_pt=c.width_pt, de_ai=True)
         self.assertTrue(rep_static["passed"], f"Static audit failed: {rep_static['warnings']}")
-        self.assertGreaterEqual(rep_static["real_image_count"], 4)
+        self.assertGreaterEqual(rep_static["real_image_count"], 10)
         self.assertEqual(rep_static["layer_stack_count"], 1)
 
         with tempfile.TemporaryDirectory(prefix="cv_ops_e2e_") as tmp:
@@ -238,7 +247,7 @@ class TestEndToEndStrictRender(unittest.TestCase):
             pages, pw, ph = _read_pdfinfo_size_and_pages(pdf_p)
             self.assertEqual(pages, 1)
             self.assertAlmostEqual(pw, 515.5, delta=1.0)
-            self.assertAlmostEqual(ph, 210.0, delta=1.0)
+            self.assertAlmostEqual(ph, 240.0, delta=1.0)
 
 
 if __name__ == "__main__":

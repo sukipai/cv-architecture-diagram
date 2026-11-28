@@ -513,6 +513,68 @@ class TestCanvas(unittest.TestCase):
         c2.legend_bar(20, 40, [("snowflake", "Frozen")], variant="badge")
         self.assertIn("cv-icon-badge", c2.to_svg())
 
+    def test_v2_1_serif_defaults_op_pill_legend_card_and_math_macros(self):
+        import inspect
+        from canvas import ArchCanvas
+        from render_and_audit import audit_svg
+        from themes import STYLE_PRESETS, build_reference_theme
+
+        # Issue #3: All 4 presets + baseline venues default to academic serif; sans is explicit opt-in
+        for name, preset in STYLE_PRESETS.items():
+            self.assertIn("Times New Roman", preset.fonts["ui"], f"{name} must default to SERIF_FONTS")
+        t_sans = build_reference_theme("cvpr", style="soft_pill", font_mode="sans")
+        self.assertIn("Helvetica Neue", t_sans.fonts["ui"])
+
+        # Issue #2: sublabel removed from advertised module_box signature
+        sig_params = inspect.signature(ArchCanvas.module_box).parameters
+        self.assertNotIn("sublabel", sig_params)
+
+        c = ArchCanvas(venue="cvpr", layout="double", height_pt=180, style="soft_pill")
+        # op_pill defaults: vertical=True, w=19, h=60, rx=4.2, font-weight=400
+        p1 = c.op_pill(40, 50, "Conv 3×3", role="mint")
+        p2 = c.op_pill(65, 50, "SiLU", role="butter")
+        self.assertAlmostEqual(p1["w"], 19.0)
+        self.assertAlmostEqual(p1["h"], 60.0)
+        c.arrow([p1["right"], p2["left"]])
+
+        # legend_card in bottom-right corner pocket
+        lcard = c.legend_card(
+            680,
+            110,
+            260,
+            [
+                ("+", "Add"),
+                ("*", "Gate"),
+                ("C", "Concat"),
+                ("arrow", "Flow"),
+                ("dashed_arrow", "Skip"),
+                ("mint", "Conv"),
+            ],
+            cols=3,
+        )
+        self.assertAlmostEqual(lcard["w"], 260.0)
+        self.assertLessEqual(lcard["x"] + lcard["w"], c.w)
+
+        # Issue #4: math_label cleans spacing macros, \text{}, \div, \emptyset, \sim, \top (without \to collision), and inline \frac{a}{b}
+        c.math_label(
+            320,
+            80,
+            r"C_{\text{ms}} \; \div \! \sigma_i + \frac{Q^\top}{4} + \emptyset \sim \mathcal{N}(0, 1)",
+            font_pt=7.5,
+        )
+
+        svg = c.to_svg()
+        self.assertIn('markerWidth="5.6"', svg)
+        self.assertIn('stroke-width="1.08"', svg)
+        self.assertIn('font-weight="400"', svg)
+        self.assertIn('class="legend-card-frame"', svg)
+        self.assertNotIn(r"\;", svg)
+        self.assertNotIn("frac{", svg)
+
+        rep = audit_svg(ET.fromstring(svg), width_pt=c.width_pt, de_ai=True)
+        self.assertEqual(rep["leaked_macros"], [])
+        self.assertTrue(rep["passed"], f"Unexpected audit warnings: {rep['warnings']}")
+
 
 if __name__ == "__main__":
     unittest.main()

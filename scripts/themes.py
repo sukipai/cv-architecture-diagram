@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Any, Dict, Mapping, Optional
 
-DEFAULT_FONTS: Dict[str, str] = {
+SANS_FONTS: Dict[str, str] = {
     "ui": "'Helvetica Neue', Arial, sans-serif",
     "title": "'STIXGeneral', 'Times New Roman', Georgia, serif",
     "math": "'STIXGeneral', 'Times New Roman', Georgia, serif",
@@ -25,6 +25,9 @@ SERIF_FONTS: Dict[str, str] = {
     "title": "'Times New Roman', 'STIXGeneral', Georgia, serif",
     "math": "'STIXGeneral', 'Times New Roman', Georgia, serif",
 }
+
+# Academic serif is the global default across presets & venues; use font_mode="sans" to opt into sans UI labels.
+DEFAULT_FONTS: Dict[str, str] = dict(SERIF_FONTS)
 
 VENUE_LAYOUTS: Dict[str, Dict[str, float]] = {
     "cvpr": {"double": 495.0, "single": 236.25},
@@ -691,6 +694,8 @@ def get_theme(venue: str, layout: Optional[str] = None) -> VenueTheme:
 def get_style_preset(style_name: str) -> VenueTheme:
     """Return one of the reference-driven craft presets in ``STYLE_PRESETS``."""
     key = style_name.strip().lower()
+    if key == "academic_serif":
+        return STYLE_PRESETS["classic_ink"]
     if key in STYLE_PRESETS:
         return STYLE_PRESETS[key]
     if key in THEMES:
@@ -755,10 +760,10 @@ def build_reference_theme(
     merged_fonts = dict(cur.fonts)
     if font_mode is not None:
         fm = font_mode.strip().lower()
-        if fm == "serif":
+        if fm in ("serif", "academic_serif"):
             merged_fonts = dict(SERIF_FONTS)
         elif fm == "sans":
-            merged_fonts = dict(DEFAULT_FONTS)
+            merged_fonts = dict(SANS_FONTS)
         else:
             raise ValueError(f"Invalid font_mode {font_mode!r}. Expected 'serif' or 'sans'.")
     if fonts:

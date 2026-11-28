@@ -110,7 +110,7 @@ def _edge_stroke(canvas: Any, color: str, fill_hex: str, darken: float = 0.74) -
     return shade_hex(fill_hex, darken)
 
 
-_MATH_TOKEN_RE = re.compile(r"(_\{[^}]+\}|_[A-Za-z0-9]|\^\{[^}]+\}|\^[A-Za-z0-9])")
+_MATH_TOKEN_RE = re.compile(r"(_\{[^}]+\}|_[A-Za-z0-9]+|\^\{[^}]+\}|\^[A-Za-z0-9]+)")
 
 
 def _render_rich_text(

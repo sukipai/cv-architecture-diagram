@@ -63,6 +63,44 @@ CHROME_CANDIDATES = [
 _IGNORED_CONTAINERS = frozenset({"defs", "clipPath", "mask", "pattern", "marker", "symbol", "metadata"})
 _BLACK_STROKES = frozenset({"#000", "#000000", "black", "rgb(0,0,0)", "rgb(0, 0, 0)"})
 _TRANSFORM_RE = re.compile(r"([a-zA-Z]+)\s*\(([^)]*)\)")
+_BACKSLASH_MACRO_RE = re.compile(r"\\(?:[A-Za-z]+|[,;:!])")
+_BROKEN_MACRO_STEM_RE = re.compile(r"\b(?:d?frac|tfrac|mathrm|mathbf|mathcal|mathbb|operatorname|text)\s*\{")
+_BARE_SUPERSCRIPT_RE = re.compile(r"\^[A-Za-z0-9+\-\u0370-\u03FF]")
+_UNDERSCORE_PAIR_RE = re.compile(r"([A-Za-z0-9\u0370-\u03FF]+)_([A-Za-z0-9\u0370-\u03FF]+)")
+_EN_WORD_RE = re.compile(r"[A-Za-z]{2,}")
+_PROSE_STOPWORDS = frozenset({
+    "with", "from", "into", "using", "across", "between", "through",
+    "same", "guide", "guided", "matched", "extract", "compute", "via",
+    "for", "and", "without", "before", "after", "towards", "each",
+})
+
+
+def _detect_leaked_macro(txt: str) -> str | None:
+    """Detect leaked LaTeX macros, bare braces, or unparsed math subscripts in rendered SVG text."""
+    if not txt:
+        return None
+    if any(ch in txt for ch in ("\x07", "\x08", "\x0c")):
+        return "control-escaped LaTeX macro (missing Python r'...' raw string)"
+    if _BACKSLASH_MACRO_RE.search(txt):
+        return "unresolved LaTeX backslash macro"
+    if _BROKEN_MACRO_STEM_RE.search(txt):
+        return "leaked LaTeX macro stem (e.g. frac{...})"
+    if "{" in txt or "}" in txt:
+        return "bare curly braces {}"
+    if _BARE_SUPERSCRIPT_RE.search(txt):
+        return "unparsed superscript '^'"
+    # Skip API code call signatures like "render_icon(name, x, y, size=20.0, ...)"
+    if "(" in txt and ("=" in txt or "'" in txt):
+        return None
+    for m in _UNDERSCORE_PAIR_RE.finditer(txt):
+        lhs, rhs = m.group(1), m.group(2)
+        if len(lhs) >= 3 and len(rhs) >= 2 and lhs.islower() and not rhs.isdigit():
+            continue
+        has_greek = any("\u0370" <= ch <= "\u03FF" for ch in (lhs + rhs))
+        is_mixed_math = lhs[0].isupper() and rhs.islower()
+        if len(lhs) == 1 or len(rhs) == 1 or rhs.isdigit() or has_greek or is_mixed_math:
+            return f"unparsed math subscript '{lhs}_{rhs}' (use math_label)"
+    return None
 
 
 def find_chrome() -> str:
@@ -231,15 +269,21 @@ def audit_svg(
     tiny_texts: list[tuple[str, float]] = []
     heavy_black_cards: list[str] = []
     out_of_bounds: list[str] = []
+    leaked_macros: list[tuple[str, str]] = []
 
     dashed_boxes: list[tuple[float, float, float, float, str]] = []
     accent_hue_buckets: dict[int, str] = {}
+    prose_bloat_texts: list[str] = []
+    postage_stamp_images: list[str] = []
     web_badge_icon_count = 0
     vector_proxy_count = 0
     real_image_count = 0
     polygon_or_3d_count = 0
     layer_stack_count = 0
     filled_module_rects = 0
+    horizontal_button_count = 0
+    vertical_pill_count = 0
+    sublabel_count = 0
     connector_arrow_count = 0
 
     max_x = min_x + vb_w
@@ -265,10 +309,12 @@ def audit_svg(
         ctm: tuple[float, float, float, float, float, float],
         inherited_fs: float | None,
         layer_id: str,
+        anc_classes: frozenset[str] = frozenset(),
         inside_foreign: bool = False,
     ) -> None:
         nonlocal web_badge_icon_count, vector_proxy_count, real_image_count
-        nonlocal polygon_or_3d_count, layer_stack_count, filled_module_rects, connector_arrow_count
+        nonlocal polygon_or_3d_count, layer_stack_count, filled_module_rects
+        nonlocal horizontal_button_count, vertical_pill_count, sublabel_count, connector_arrow_count
 
         tag = elem.tag.split("}")[-1]
         if tag in _IGNORED_CONTAINERS:
@@ -280,12 +326,15 @@ def audit_svg(
             cur_layer = elem_id
 
         cls_tokens = set((elem.attrib.get("class") or "").split())
+        merged_classes = anc_classes | frozenset(cls_tokens)
         if "cv-icon-badge" in cls_tokens:
             web_badge_icon_count += 1
         if "cv-image-proxy" in cls_tokens:
             vector_proxy_count += 1
         if "cv-layer-stack" in cls_tokens:
             layer_stack_count += 1
+        if "cv-sublabel" in cls_tokens:
+            sublabel_count += 1
 
         if tag == "foreignObject":
             fx = _parse_num(elem.attrib.get("x")) or 0.0
@@ -300,8 +349,12 @@ def audit_svg(
                     _apply_mat(ctm, fx, fy + fh),
                 ]
                 _check_bbox("foreignObject", corners, f"{fx:.0f},{fy:.0f},{fw:.0f}x{fh:.0f}")
+            fo_txt = " ".join("".join(elem.itertext()).split())
+            fo_leak = _detect_leaked_macro(fo_txt)
+            if fo_leak is not None:
+                leaked_macros.append((fo_txt[:48], fo_leak))
             for child in elem:
-                _walk(child, ctm, inherited_fs, cur_layer, inside_foreign=True)
+                _walk(child, ctm, inherited_fs, cur_layer, merged_classes, inside_foreign=True)
             return
 
         if inside_foreign:
@@ -317,7 +370,7 @@ def audit_svg(
                     if pt < min_font_floor_pt and txt:
                         tiny_texts.append((txt, round(pt, 2)))
             for child in elem:
-                _walk(child, ctm, inherited_fs, cur_layer, inside_foreign=True)
+                _walk(child, ctm, inherited_fs, cur_layer, merged_classes, inside_foreign=True)
             return
 
         local_t = _parse_transform(elem.attrib.get("transform", ""))
@@ -331,11 +384,27 @@ def audit_svg(
 
         if tag == "image":
             real_image_count += 1
+            iw = _parse_num(elem.attrib.get("width")) or 0.0
+            ih = _parse_num(elem.attrib.get("height")) or 0.0
+            if iw > 0 and ih > 0:
+                max_side_pt = max(iw * sx, ih * sy) * pt_per_unit
+                in_micro_grid = bool(
+                    merged_classes & {"cv-real-patch-grid", "cv-wavelet-stack", "cv-multiscale-strip"}
+                )
+                if not in_micro_grid and max_side_pt < 20.0:
+                    postage_stamp_images.append(
+                        f"image({iw:.0f}x{ih:.0f} -> {max_side_pt:.1f}pt < 20pt)"
+                    )
+                elif in_micro_grid and "cv-real-patch-grid" not in merged_classes and max_side_pt < 12.0:
+                    postage_stamp_images.append(
+                        f"subband/pyramid tile({iw:.0f}x{ih:.0f} -> {max_side_pt:.1f}pt < 12pt)"
+                    )
 
         elif tag == "polygon":
             polygon_or_3d_count += 1
 
         elif tag in ("text", "tspan"):
+            eff_pt = (cur_fs * sy * pt_per_unit) if cur_fs is not None else 7.5
             if fs_val is not None:
                 pt = fs_val * sy * pt_per_unit
                 font_pts.append(pt)
@@ -349,8 +418,11 @@ def audit_svg(
             if tag == "text":
                 tx = _parse_num(elem.attrib.get("x"))
                 ty = _parse_num(elem.attrib.get("y"))
-                txt = "".join(elem.itertext()).strip().replace("\n", " ")[:24]
-                if tx is not None and ty is not None and txt:
+                full_raw = "".join(elem.itertext())
+                full_txt = " ".join(full_raw.split())
+                short_txt = full_txt[:24]
+                px, py = (0.0, 0.0)
+                if tx is not None and ty is not None and short_txt:
                     px, py = _apply_mat(cur_ctm, tx, ty)
                     if (
                         px < min_x - bounds_tolerance
@@ -359,8 +431,40 @@ def audit_svg(
                         or py > max_y + bounds_tolerance
                     ):
                         out_of_bounds.append(
-                            f"text({txt!r}) anchor=({px:.1f},{py:.1f}) outside viewBox"
+                            f"text({short_txt!r}) anchor=({px:.1f},{py:.1f}) outside viewBox"
                         )
+
+                # Check 2 (Strict): Leaked LaTeX macros / bare braces / bare math subscripts
+                leak_reason = _detect_leaked_macro(full_raw.strip())
+                if leak_reason is not None:
+                    leaked_macros.append((full_txt[:48], leak_reason))
+
+                # Check 1 (De-AI): Prose bloat inside non-legend, non-top-title <text>
+                in_legend = bool(merged_classes & {"legend-bar", "legend-card"})
+                in_repeat = "stage-repeat" in merged_classes
+                is_top_banner_title = (
+                    tx is not None
+                    and ty is not None
+                    and py <= min_y + 36.0
+                    and cur_layer != "layer-nodes"
+                    and eff_pt >= 8.2
+                )
+                is_code_footer = "(" in full_txt and ("=" in full_txt or "'" in full_txt)
+                if full_txt and not in_legend and not in_repeat and not is_top_banner_title and not is_code_footer:
+                    en_words = _EN_WORD_RE.findall(full_txt)
+                    if "cv-container-title" in merged_classes:
+                        if len(full_txt) > 44 or len(en_words) >= 7:
+                            prose_bloat_texts.append(full_txt[:56])
+                    elif "cv-math-label" in merged_classes:
+                        if len(en_words) >= 5:
+                            prose_bloat_texts.append(full_txt[:56])
+                    else:
+                        is_prose_phrase = len(en_words) >= 4 and (
+                            full_txt == full_txt.lower()
+                            or any(w.lower() in _PROSE_STOPWORDS for w in en_words)
+                        )
+                        if (len(full_txt) > 26 and len(en_words) >= 3) or len(en_words) >= 5 or is_prose_phrase:
+                            prose_bloat_texts.append(full_txt[:56])
 
         elif tag in ("path", "line") and cur_layer in ("layer-connectors", ""):
             lstroke = _get_attr(elem, "stroke", styles)
@@ -375,6 +479,7 @@ def audit_svg(
             ry0 = _parse_num(elem.attrib.get("y")) or 0.0
             rw = _parse_num(elem.attrib.get("width")) or 0.0
             rh = _parse_num(elem.attrib.get("height")) or 0.0
+            rrx = _parse_num(_get_attr(elem, "rx", styles)) or 0.0
 
             stroke = _get_attr(elem, "stroke", styles).strip().lower()
             sw = _parse_num(_get_attr(elem, "stroke-width", styles)) or 0.0
@@ -382,8 +487,10 @@ def audit_svg(
             fill = _get_attr(elem, "fill", styles).strip().lower()
             has_dash = bool(dash) and dash != "none"
 
-            w_pt = rw * sx * pt_per_unit
-            h_pt = rh * sy * pt_per_unit
+            w_svg = rw * sx
+            h_svg = rh * sy
+            w_pt = w_svg * pt_per_unit
+            h_pt = h_svg * pt_per_unit
             sw_pt = sw * ((sx + sy) / 2.0) * pt_per_unit
 
             # Allow crisp fine dark strokes (0.4-1.4 pt, e.g. FDMamba / PAN-Crafter);
@@ -400,8 +507,18 @@ def audit_svg(
                     f"rect({rw:.0f}x{rh:.0f}, fill={fill}, stroke={stroke}, sw={sw} [{sw_pt:.2f}pt])"
                 )
 
-            if cur_layer == "layer-nodes" and not has_dash and fill not in ("", "none", "transparent") and w_pt >= 16.0 and h_pt >= 10.0:
-                filled_module_rects += 1
+            if cur_layer == "layer-nodes" and not has_dash and fill not in ("", "none", "transparent"):
+                if w_pt >= 16.0 and h_pt >= 10.0:
+                    filled_module_rects += 1
+                in_composite = bool(
+                    merged_classes
+                    & {"cv-math-bg", "cv-real-patch-grid", "cv-wavelet-stack", "cv-multiscale-strip", "cv-mechanism-inset"}
+                )
+                if not in_composite and rrx >= 2.0:
+                    if h_svg >= 34.0 and w_svg >= 12.0 and h_svg >= 1.8 * w_svg:
+                        vertical_pill_count += 1
+                    elif w_svg * h_svg >= 2000.0 and w_svg > 1.35 * h_svg:
+                        horizontal_button_count += 1
 
             if rw > 0 and rh > 0:
                 corners = [
@@ -411,7 +528,7 @@ def audit_svg(
                     _apply_mat(cur_ctm, rx0, ry0 + rh),
                 ]
                 _check_bbox("rect", corners, f"{rx0:.0f},{ry0:.0f},{rw:.0f}x{rh:.0f}")
-                if has_dash and w_pt >= 35.0 and h_pt >= 20.0:
+                if has_dash and "legend-card-frame" not in merged_classes and w_pt >= 35.0 and h_pt >= 20.0:
                     xs = [p[0] for p in corners]
                     ys = [p[1] for p in corners]
                     dashed_boxes.append(
@@ -446,7 +563,7 @@ def audit_svg(
                 _check_bbox("ellipse", corners, f"cx={cx:.0f},cy={cy:.0f}")
 
         for child in elem:
-            _walk(child, cur_ctm, cur_fs, cur_layer, inside_foreign=False)
+            _walk(child, cur_ctm, cur_fs, cur_layer, merged_classes, inside_foreign=False)
 
     _walk(svg_root, _IDENTITY, None, "")
 
@@ -468,7 +585,23 @@ def audit_svg(
         if depth >= 4:
             nested_dashed_containers.append(f"dashed rect({adesc}) nested at depth={depth}")
 
+    # Check 5b: Cloned uniform dashed stage boxes (>= 4 boxes with identical w x h within < 1.0 SVG px)
+    cloned_stage_boxes: list[str] = []
+    for i, (ax0, ay0, ax1, ay1, _) in enumerate(dashed_boxes):
+        aw, ah = ax1 - ax0, ay1 - ay0
+        matches = [
+            desc
+            for (bx0, by0, bx1, by1, desc) in dashed_boxes
+            if abs((bx1 - bx0) - aw) < 1.0 and abs((by1 - by0) - ah) < 1.0
+        ]
+        if len(matches) >= 4:
+            cloned_stage_boxes = matches
+            break
+
     accent_colors_used = sorted(accent_hue_buckets.values())
+    horizontal_button_bias = horizontal_button_count >= 4 and horizontal_button_count > max(
+        2, int(vertical_pill_count * 1.5)
+    )
     pure_box_flowchart = (
         filled_module_rects >= 10
         and connector_arrow_count >= 9
@@ -478,6 +611,32 @@ def audit_svg(
     )
 
     de_ai_warnings: list[str] = []
+    if prose_bloat_texts:
+        sample = "; ".join(repr(s) for s in prose_bloat_texts[:3])
+        de_ai_warnings.append(
+            f"Prose bloat in figure ({len(prose_bloat_texts)} long/sentence label(s), e.g. {sample}): "
+            "replace explanatory English phrases with math symbols or visual CV primitives"
+        )
+    if horizontal_button_bias:
+        de_ai_warnings.append(
+            f"Horizontal button bias ({horizontal_button_count} wide flat boxes vs {vertical_pill_count} vertical pills): "
+            "convert horizontal-flow operators to -90 deg narrow vertical capsules (c.op_pill / c.layer_stack)"
+        )
+    if sublabel_count > 1:
+        de_ai_warnings.append(
+            f"Sublabel card abuse ({sublabel_count} two-line UI subtitle cards > 1): "
+            "open modules with stage_group + internal op_pill/layer_stack instead of black-box subtitle cards"
+        )
+    if postage_stamp_images:
+        de_ai_warnings.append(
+            f"Postage-stamp primary image(s) ({len(postage_stamp_images)} image(s) < 20pt, e.g. {postage_stamp_images[0]}): "
+            "enlarge input/output visual tiles to >= 20pt (>= 40 SVG units)"
+        )
+    if cloned_stage_boxes:
+        de_ai_warnings.append(
+            f"Cloned uniform dashed stage boxes ({len(cloned_stage_boxes)} boxes with identical dimensions): "
+            "step stage heights across multi-scale pyramid resolutions or collapse via ×N repeat notation"
+        )
     if nested_dashed_containers:
         de_ai_warnings.append(
             f"Extreme dashed container nesting (max depth={max_dashed_depth} >= 4): simplify container hierarchy"
@@ -503,6 +662,9 @@ def audit_svg(
         warnings.append(f"{len(heavy_black_cards)} heavy thick-black card(s)")
     if out_of_bounds:
         warnings.append(f"{len(out_of_bounds)} out-of-bounds element(s)")
+    if leaked_macros:
+        sample_leak = "; ".join(f"{t!r} ({why})" for t, why in leaked_macros[:3])
+        warnings.append(f"{len(leaked_macros)} leaked LaTeX/math token(s): {sample_leak}")
     if de_ai and de_ai_warnings:
         warnings.extend(de_ai_warnings)
 
@@ -521,6 +683,14 @@ def audit_svg(
         "tiny_texts": tiny_texts[:15],
         "heavy_black_cards": heavy_black_cards[:10],
         "out_of_bounds": out_of_bounds[:15],
+        "leaked_macros": leaked_macros[:15],
+        "prose_bloat_texts": prose_bloat_texts[:15],
+        "horizontal_button_count": horizontal_button_count,
+        "vertical_pill_count": vertical_pill_count,
+        "horizontal_button_bias": horizontal_button_bias,
+        "sublabel_count": sublabel_count,
+        "postage_stamp_images": postage_stamp_images[:10],
+        "cloned_stage_boxes": cloned_stage_boxes[:10],
         "nested_dashed_containers": nested_dashed_containers[:10],
         "max_dashed_depth": max_dashed_depth,
         "accent_colors_used": accent_colors_used,
@@ -728,6 +898,10 @@ def main(argv: list[str] | None = None) -> int:
         print("[WARN] Elements extending outside SVG viewBox:")
         for oob in report["out_of_bounds"]:
             print(f"       - {oob}")
+    if report["leaked_macros"]:
+        print("[WARN] Leaked LaTeX macros / unparsed math tokens in SVG text:")
+        for txt, why in report["leaked_macros"]:
+            print(f"       - {txt!r} ({why})")
     if report["de_ai_warnings"]:
         prefix = "[WARN][DE-AI]" if args.de_ai else "[INFO][DE-AI]"
         for w in report["de_ai_warnings"]:

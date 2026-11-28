@@ -65,8 +65,8 @@ c = ArchCanvas(
 
 ---
 
-## 4. Typography & Print Font Floors
+## 4. Typography, Font Weights & Arrow Proportions
 
-- **`font_mode="serif"` (`SERIF_FONTS`):** `'Times New Roman', 'STIXGeneral', Georgia, serif` for all module labels, headings, and math—matches Visio/Illustrator/LaTeX CV figures seamlessly.
-- **`font_mode="sans"` (`DEFAULT_FONTS`):** `'Helvetica Neue', Arial, sans-serif` for module labels + `'STIXGeneral', 'Times New Roman'` for headings and math.
-- **Print Font Floor:** Keep text `>= 5.5 pt` (`>= 11.0` SVG units; `6.5–8.5 pt` / `13–17` SVG units recommended for module labels). Use `cv_ops.rich_math(...)` whenever equations contain fractions, overbars (`\bar{A}`), hats (`\hat{x}_H`), or multi-line alignments.
+- **`SERIF_FONTS` Is the Global Default (`font_mode="serif"`):** `'Times New Roman', 'STIXGeneral', Georgia, serif` with light academic font weights (`400` regular / `500` hero) and slender swallowtail arrows (`marker_size=5.6`, `stroke_width=1.08`) is enabled by default across **all 4 `STYLE_PRESETS` and all 8 venue baselines**, eliminating Figma/SaaS kanban heaviness.
+- **`font_mode="sans"` (`SANS_FONTS`, Explicit Opt-In Only):** Pass `font_mode="sans"` only when explicitly cloning a sans-serif reference paper.
+- **Print Font Floor:** Keep text `>= 5.5 pt` (`>= 11.0` SVG units; `6.5–8.2 pt` / `13–16.4` SVG units recommended for module labels). Use `cv_ops.rich_math(...)` or `c.math_label(...)` for equations and subscripts—never leave raw LaTeX or bare underscores (`C_ms`, `\frac{`) in `<text>`.

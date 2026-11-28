@@ -312,6 +312,68 @@ class TestRenderAuditAndFetch(unittest.TestCase):
                 1,
             )
 
+    def test_five_independent_anti_ai_gates_cannot_be_bypassed_by_single_image(self):
+        from canvas import ArchCanvas
+        import cv_ops as CV
+        from render_and_audit import audit_svg
+
+        scene = CV.synthesize_test_scene(64, seed=3)
+
+        def _base_canvas_with_image_and_stack() -> ArchCanvas:
+            """Previously bypassed pure_box_flowchart because real_image_count>=1 and layer_stack_count>=1."""
+            c = ArchCanvas(venue="cvpr", layout="double", height_pt=180, style="classic_ink")
+            CV.real_image_tile(c, 24, 40, 52, 52, scene, label="PAN")
+            c.layer_stack(96, 36, [("LN", "lavender"), ("Conv", "mint")], strip_w=20, strip_h=60)
+            return c
+
+        # Gate 1: Prose bloat (>26 chars or >=5 English words or lowercase prose skip phrase)
+        c_prose = _base_canvas_with_image_and_stack()
+        c_prose.arrow([(150, 66), (340, 66)], label="same-scale encoder guide")
+        rep_prose = audit_svg(ET.fromstring(c_prose.to_svg()), width_pt=c_prose.width_pt, de_ai=True)
+        self.assertGreaterEqual(len(rep_prose["prose_bloat_texts"]), 1)
+        self.assertFalse(rep_prose["passed"])
+
+        # Gate 2: Leaked LaTeX macro / bare math underscore fails EVEN --strict (de_ai=False)
+        for bad_label in (r"\alpha_i", "frac{H}{4}", "{out}", "C_ms", "÷ σ_i"):
+            c_leak = _base_canvas_with_image_and_stack()
+            c_leak.label(260, 70, bad_label)
+            rep_leak = audit_svg(ET.fromstring(c_leak.to_svg()), width_pt=c_leak.width_pt, de_ai=False)
+            self.assertGreaterEqual(len(rep_leak["leaked_macros"]), 1, f"Did not flag leaked token: {bad_label!r}")
+            self.assertFalse(rep_leak["passed"])
+
+        # Gate 3: Horizontal button bias (wide w > 1.35*h buttons outnumbering vertical pills despite image+stack)
+        c_horiz = _base_canvas_with_image_and_stack()
+        for i in range(5):
+            c_horiz.module_box(170 + i * 130, 48, 108, 38, f"Block {i}", role="sky")
+        rep_horiz = audit_svg(ET.fromstring(c_horiz.to_svg()), width_pt=c_horiz.width_pt, de_ai=True)
+        self.assertTrue(rep_horiz["horizontal_button_bias"])
+        self.assertFalse(rep_horiz["passed"])
+
+        # Gate 4: Sublabel card abuse (> 1 cv-sublabel)
+        c_sub = _base_canvas_with_image_and_stack()
+        c_sub.op_pill(180, 36, "DWConv", role="sky")
+        c_sub.module_box(240, 44, 96, 44, "Encoder", role="sky", sublabel="3×3 + GELU")
+        c_sub.module_box(360, 44, 96, 44, "Decoder", role="peach", sublabel="Up + Conv")
+        rep_sub = audit_svg(ET.fromstring(c_sub.to_svg()), width_pt=c_sub.width_pt, de_ai=True)
+        self.assertEqual(rep_sub["sublabel_count"], 2)
+        self.assertFalse(rep_sub["passed"])
+
+        # Gate 5a: Postage-stamp primary image (< 20pt / < 40 SVG units)
+        c_stamp = ArchCanvas(venue="cvpr", layout="double", height_pt=150, style="classic_ink")
+        CV.real_image_tile(c_stamp, 24, 40, 28, 28, scene, label="Tiny")
+        c_stamp.op_pill(80, 36, "Conv", role="mint")
+        rep_stamp = audit_svg(ET.fromstring(c_stamp.to_svg()), width_pt=c_stamp.width_pt, de_ai=True)
+        self.assertGreaterEqual(len(rep_stamp["postage_stamp_images"]), 1)
+        self.assertFalse(rep_stamp["passed"])
+
+        # Gate 5b: Cloned uniform dashed stage boxes (>= 4 identical w x h stage boxes)
+        c_clone = _base_canvas_with_image_and_stack()
+        for i in range(4):
+            c_clone.stage_group(180 + i * 190, 30, 170, 110, title=f"Stage {i + 1}")
+        rep_clone = audit_svg(ET.fromstring(c_clone.to_svg()), width_pt=c_clone.width_pt, de_ai=True)
+        self.assertEqual(len(rep_clone["cloned_stage_boxes"]), 4)
+        self.assertFalse(rep_clone["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()

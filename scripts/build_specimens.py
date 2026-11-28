@@ -358,21 +358,22 @@ def build_specimen_tensors() -> ArchCanvas:
     dwt_img = CV.compute_wavelet_subbands(scene)["composite"]
     hp_img = CV.compute_highpass_residual(scene, mode="edge_dark")
 
-    # 13a. cv_ops Real Computed CV Signals & 3D Sheared Slabs (Preferred over vector proxies)
-    _showcase_card(c, 20, r3_y, 646, r3_h, "13a. cv_ops Real Computed Signals, 3D Sheared Slabs & Mechanism Insets")
+    # 13a. cv_ops Real Computed CV Signals & 3D Sheared / Spectral Slabs (Preferred over vector proxies)
+    _showcase_card(c, 20, r3_y, 646, r3_h, "13a. cv_ops Real Computed Signals, Spectral Slabs & Mechanism Insets")
     CV.perspective_image_slab(c, 38, r3_y + 52, 54, 54, mods["pan"], shear_y=-0.16, slices=1, label="3D PAN")
-    CV.perspective_image_slab(c, 120, r3_y + 54, 52, 52, mods["lrms"], shear_y=-0.16, slices=4, label="3D LRMS")
+    CV.spectral_slab(c, 118, r3_y + 54, 52, 52, mods["lrms"], slices=4, label="Spectral")
     CV.real_image_tile(c, 214, r3_y + 50, 56, 56, fft_img, label="Real FFT")
     CV.real_image_tile(c, 294, r3_y + 50, 56, 56, dwt_img, label="Haar DWT")
     CV.real_image_tile(c, 374, r3_y + 50, 56, 56, hp_img, inline_tag="x_H", label="Residual")
     CV.deformable_sampling_inset(c, 454, r3_y + 50, 56, 56, mods["lms"], mode="rotated")
     c.label(482, r3_y + 121, "Deform 3×3", font_pt=6.4, color="ink", bold=True)
     CV.render_numbered_patch_grid(c, 534, r3_y + 50, 56, 56, scene, rows=4, cols=4, label="Patches", math_caption=False)
-    c.layer_stack(608, r3_y + 46, [("LN", "lavender"), ("Conv", "mint")], strip_w=20, strip_h=64, gap=3.0, stroke="#14171A", font_pt=6.4)
+    c.op_pill(608, r3_y + 46, "LN", role="lavender", w=20, h=64, stroke="#14171A", font_pt=6.4)
+    c.op_pill(631, r3_y + 46, "Conv", role="mint", w=20, h=64, stroke="#14171A", font_pt=6.4)
     c.label(
         343,
         r3_y + 154,
-        "Compute real FFT / DWT / residuals / 3D slabs from workspace images via cv_ops.py (numpy + cv2)",
+        "Compute real FFT/DWT/residuals/slabs via cv_ops.py",
         font_pt=6.3,
         color="muted",
         anchor="middle",
