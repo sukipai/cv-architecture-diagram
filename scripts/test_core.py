@@ -32,14 +32,14 @@ class TestThemes(unittest.TestCase):
             ("tgrs", "single"): 252.0,
         }
         expected_rx = {
-            "cvpr": 6.0,
-            "iccv": 5.5,
-            "eccv": 5.0,
-            "neurips": 5.5,
-            "icml": 5.0,
-            "iclr": 5.5,
-            "tpami": 4.5,
-            "tgrs": 5.0,
+            "cvpr": 2.4,
+            "iccv": 2.6,
+            "eccv": 2.4,
+            "neurips": 2.8,
+            "icml": 2.6,
+            "iclr": 2.8,
+            "tpami": 2.2,
+            "tgrs": 2.4,
         }
         expected_venues = {"cvpr", "iccv", "eccv", "neurips", "icml", "iclr", "tpami", "tgrs"}
         self.assertEqual(set(THEMES.keys()), expected_venues)
@@ -50,10 +50,11 @@ class TestThemes(unittest.TestCase):
             theme = get_theme(venue)
             self.assertIsInstance(theme, VenueTheme)
             self.assertEqual(get_theme(venue, layout), theme)
-            # Tightened Illustrator/PowerPoint academic corner proportions (4.0 <= rx <= 6.5)
-            self.assertGreaterEqual(theme.module_rx, 4.0)
-            self.assertLessEqual(theme.module_rx, 6.5)
+            # Crisp Visio/Illustrator academic corner proportions (2.0 <= rx <= 3.2)
+            self.assertGreaterEqual(theme.module_rx, 2.0)
+            self.assertLessEqual(theme.module_rx, 3.2)
             self.assertAlmostEqual(theme.module_rx, expected_rx[venue], places=2)
+            self.assertNotEqual(theme.module_stroke_mode, "none")
             # Hand-crafted flat academic style: no Web SaaS drop shadows by default
             self.assertFalse(theme.shadow_enabled)
             # Zero heavy #000 black borders across all 8 venues
@@ -112,18 +113,18 @@ class TestThemes(unittest.TestCase):
         from themes import get_theme
 
         icml = get_theme("icml")
-        self.assertEqual(icml.module_rx, 5.0)
+        self.assertEqual(icml.module_rx, 2.6)
         self.assertEqual(icml.module_stroke_mode, "tinted")
         self.assertEqual(icml.palette["accent"].upper(), "#0072B2")
         self.assertEqual(icml.palette["accent2"].upper(), "#D55E00")
 
         tpami = get_theme("tpami")
-        self.assertEqual(tpami.module_rx, 4.5)
+        self.assertEqual(tpami.module_rx, 2.2)
         self.assertEqual(tpami.module_stroke_mode, "tinted")
         self.assertEqual(tpami.palette["neutral"].upper(), "#FFFFFF")
 
         tgrs = get_theme("tgrs")
-        self.assertEqual(tgrs.module_rx, 5.0)
+        self.assertEqual(tgrs.module_rx, 2.4)
         self.assertEqual(tgrs.module_stroke_mode, "tinted")
 
     def test_shade_hex(self):
@@ -143,57 +144,26 @@ class TestThemes(unittest.TestCase):
 
 
 class TestIcons(unittest.TestCase):
-    EXPECTED_30 = (
-        "snowflake",
-        "flame",
-        "lock",
-        "unlock",
-        "image",
-        "spectrum",
-        "infrared",
-        "video",
-        "eye",
-        "text",
-        "fft",
-        "wavelet",
-        "highpass",
-        "blur_kernel",
-        "patch_grid",
-        "mask",
-        "noise",
-        "sparkles",
-        "zoom",
-        "conv",
-        "add",
-        "mul",
-        "concat",
-        "split",
-        "downsample",
-        "upsample",
-        "gate",
-        "norm",
-        "loop",
-        "loss",
-    )
+    EXPECTED_4 = ("snowflake", "flame", "lock", "unlock")
 
-    def test_all_30_icons_valid_xml_both_variants(self):
+    def test_all_4_state_icons_valid_xml_both_variants(self):
         from icons import ICON_NAMES, list_icons, render_icon
 
         names = list_icons()
-        self.assertEqual(len(ICON_NAMES), 30)
-        self.assertEqual(len(names), 30)
-        self.assertEqual(tuple(names), self.EXPECTED_30)
-        for name in self.EXPECTED_30:
+        self.assertEqual(len(ICON_NAMES), 4)
+        self.assertEqual(len(names), 4)
+        self.assertEqual(tuple(names), self.EXPECTED_4)
+        for name in self.EXPECTED_4:
             self.assertIn(name, names)
             for variant in ("outline", "badge"):
-                frag = render_icon(name, x=10, y=20, size=22, variant=variant)
+                frag = render_icon(name, x=10, y=20, size=18, variant=variant)
                 root = ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{frag}</svg>')
                 self.assertGreater(len(list(root)), 0)
 
     def test_icon_custom_colors_and_errors(self):
         from icons import render_icon
 
-        frag = render_icon("fft", x=0, y=0, size=24, variant="badge", color="#123456", bg="#F0F4F8")
+        frag = render_icon("snowflake", x=0, y=0, size=18, variant="badge", color="#123456", bg="#F0F4F8")
         self.assertIn("#123456", frag)
         self.assertIn("#F0F4F8", frag)
         ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{frag}</svg>')
@@ -219,7 +189,7 @@ class TestCanvas(unittest.TestCase):
 
         a1 = c.module_box(40, 80, 120, 44, "Spatial\nEncoder", role="sky", status="frozen")
         a2 = c.module_box(
-            240, 80, 120, 44, "Detail\nFusion", role="peach", hero=True, status="trainable", icon="fft"
+            240, 80, 120, 44, "Detail\nFusion", role="peach", hero=True, status="trainable", icon="flame"
         )
         a_vert = c.module_box(380, 50, 34, 100, "Spectral Conv", role="mint", vertical=True)
         sg = c.stage_group(25, 40, 405, 130, title="Main Stage", repeat="×4")
@@ -530,11 +500,11 @@ class TestCanvas(unittest.TestCase):
         self.assertNotIn("sublabel", sig_params)
 
         c = ArchCanvas(venue="cvpr", layout="double", height_pt=180, style="soft_pill")
-        # op_pill defaults: vertical=True, w=19, h=60, rx=4.2, font-weight=400
+        # op_pill defaults: vertical=True, w=18.5, h=58, rx=2.4, font-weight=400
         p1 = c.op_pill(40, 50, "Conv 3×3", role="mint")
         p2 = c.op_pill(65, 50, "SiLU", role="butter")
-        self.assertAlmostEqual(p1["w"], 19.0)
-        self.assertAlmostEqual(p1["h"], 60.0)
+        self.assertAlmostEqual(p1["w"], 18.5)
+        self.assertAlmostEqual(p1["h"], 58.0)
         c.arrow([p1["right"], p2["left"]])
 
         # legend_card in bottom-right corner pocket
@@ -564,8 +534,9 @@ class TestCanvas(unittest.TestCase):
         )
 
         svg = c.to_svg()
-        self.assertIn('markerWidth="5.6"', svg)
+        self.assertIn('markerWidth="5.0"', svg)
         self.assertIn('stroke-width="1.08"', svg)
+        self.assertIn('stroke-linejoin="miter"', svg)
         self.assertIn('font-weight="400"', svg)
         self.assertIn('class="legend-card-frame"', svg)
         self.assertNotIn(r"\;", svg)
@@ -574,6 +545,29 @@ class TestCanvas(unittest.TestCase):
         rep = audit_svg(ET.fromstring(svg), width_pt=c.width_pt, de_ai=True)
         self.assertEqual(rep["leaked_macros"], [])
         self.assertTrue(rep["passed"], f"Unexpected audit warnings: {rep['warnings']}")
+
+    def test_v3_layout_helpers_row_col_ortho_and_fit_group_bbox(self):
+        from canvas import ArchCanvas
+
+        c = ArchCanvas(venue="cvpr", layout="double", height_pt=140)
+        xs = c.row(20.0, [40.0, 50.0, 40.0], total_w=210.0)
+        self.assertEqual(xs, [20.0, 100.0, 190.0])
+        ys = c.col(30.0, [20.0, 30.0], gap=10.0)
+        self.assertEqual(ys, [30.0, 60.0])
+        self.assertGreater(c.estimate_text_width("Spatial Attention"), c.estimate_text_width("LN"))
+
+        b1 = c.module_box(xs[0], ys[0], 60.0, 30.0, "Encoder", role="sky")
+        b2 = c.module_box(xs[2], ys[1], 60.0, 30.0, "Decoder", role="peach")
+        c.ortho_connect(b1["right"], b2["left"], via="hvh")
+        gx, gy, gw, gh = c.fit_group_bbox([b1, b2], pad=(10.0, 20.0, 10.0, 10.0))
+        self.assertAlmostEqual(gx, 10.0)
+        self.assertAlmostEqual(gy, 10.0)
+        self.assertAlmostEqual(gw, 250.0)
+        self.assertAlmostEqual(gh, 90.0)
+        c.stage_group(gx, gy, gw, gh, title="Stage")
+        svg = c.to_svg()
+        self.assertIn('stroke-linejoin="miter"', svg)
+        ET.fromstring(svg)
 
 
 if __name__ == "__main__":

@@ -275,6 +275,11 @@ def audit_svg(
     accent_hue_buckets: dict[int, str] = {}
     prose_bloat_texts: list[str] = []
     postage_stamp_images: list[str] = []
+    text_overflow_boxes: list[str] = []
+    node_collisions: list[str] = []
+    hollow_containers: list[str] = []
+    dead_canvas_margin: str | None = None
+    bubbly_cards: list[str] = []
     web_badge_icon_count = 0
     vector_proxy_count = 0
     real_image_count = 0
@@ -285,6 +290,14 @@ def audit_svg(
     vertical_pill_count = 0
     sublabel_count = 0
     connector_arrow_count = 0
+    shadow_use_count = 0
+
+    node_module_rects: list[tuple[float, float, float, float, str]] = []
+    node_collision_boxes: list[tuple[float, float, float, float, str]] = []
+    node_text_checks: list[tuple[float, float, str, float, bool]] = []
+    container_rects: list[tuple[float, float, float, float, str]] = []
+    content_element_bboxes: list[tuple[float, float, float, float, str]] = []
+    non_bg_bboxes: list[tuple[float, float, float, float]] = []
 
     max_x = min_x + vb_w
     max_y = min_y + vb_h
@@ -314,7 +327,7 @@ def audit_svg(
     ) -> None:
         nonlocal web_badge_icon_count, vector_proxy_count, real_image_count
         nonlocal polygon_or_3d_count, layer_stack_count, filled_module_rects
-        nonlocal horizontal_button_count, vertical_pill_count, sublabel_count, connector_arrow_count
+        nonlocal horizontal_button_count, vertical_pill_count, sublabel_count, connector_arrow_count, shadow_use_count
 
         tag = elem.tag.split("}")[-1]
         if tag in _IGNORED_CONTAINERS:
@@ -335,6 +348,9 @@ def audit_svg(
             layer_stack_count += 1
         if "cv-sublabel" in cls_tokens:
             sublabel_count += 1
+        filt_attr = elem.attrib.get("filter", "")
+        if "card-shadow" in filt_attr or "pill-shadow" in filt_attr:
+            shadow_use_count += 1
 
         if tag == "foreignObject":
             fx = _parse_num(elem.attrib.get("x")) or 0.0
@@ -349,6 +365,10 @@ def audit_svg(
                     _apply_mat(ctm, fx, fy + fh),
                 ]
                 _check_bbox("foreignObject", corners, f"{fx:.0f},{fy:.0f},{fw:.0f}x{fh:.0f}")
+                xs_fo, ys_fo = [p[0] for p in corners], [p[1] for p in corners]
+                fo_bbox = (min(xs_fo), min(ys_fo), max(xs_fo), max(ys_fo))
+                content_element_bboxes.append((*fo_bbox, "foreignObject"))
+                non_bg_bboxes.append(fo_bbox)
             fo_txt = " ".join("".join(elem.itertext()).split())
             fo_leak = _detect_leaked_macro(fo_txt)
             if fo_leak is not None:
@@ -387,6 +407,20 @@ def audit_svg(
             iw = _parse_num(elem.attrib.get("width")) or 0.0
             ih = _parse_num(elem.attrib.get("height")) or 0.0
             if iw > 0 and ih > 0:
+                ix0 = _parse_num(elem.attrib.get("x")) or 0.0
+                iy0 = _parse_num(elem.attrib.get("y")) or 0.0
+                im_corners = [
+                    _apply_mat(cur_ctm, ix0, iy0),
+                    _apply_mat(cur_ctm, ix0 + iw, iy0),
+                    _apply_mat(cur_ctm, ix0 + iw, iy0 + ih),
+                    _apply_mat(cur_ctm, ix0, iy0 + ih),
+                ]
+                ixs, iys = [p[0] for p in im_corners], [p[1] for p in im_corners]
+                im_bbox = (min(ixs), min(iys), max(ixs), max(iys))
+                non_bg_bboxes.append(im_bbox)
+                content_element_bboxes.append((*im_bbox, "image"))
+                if not (merged_classes & {"cv-real-patch-grid", "cv-wavelet-stack", "cv-multiscale-strip", "cv-perspective-slab"}):
+                    node_collision_boxes.append((*im_bbox, f"image({iw:.0f}x{ih:.0f})"))
                 max_side_pt = max(iw * sx, ih * sy) * pt_per_unit
                 in_micro_grid = bool(
                     merged_classes & {"cv-real-patch-grid", "cv-wavelet-stack", "cv-multiscale-strip"}
@@ -402,6 +436,17 @@ def audit_svg(
 
         elif tag == "polygon":
             polygon_or_3d_count += 1
+            raw_pts = elem.attrib.get("points", "").strip()
+            if raw_pts:
+                coords = [float(v) for v in re.split(r"[\s,]+", raw_pts) if v]
+                if len(coords) >= 6:
+                    pts_2d = [_apply_mat(cur_ctm, coords[i], coords[i + 1]) for i in range(0, len(coords) - 1, 2)]
+                    pxs, pys = [p[0] for p in pts_2d], [p[1] for p in pts_2d]
+                    pb = (min(pxs), min(pys), max(pxs), max(pys))
+                    if cur_layer != "layer-bg":
+                        non_bg_bboxes.append(pb)
+                        if cur_layer == "layer-nodes":
+                            content_element_bboxes.append((*pb, "polygon"))
 
         elif tag in ("text", "tspan"):
             eff_pt = (cur_fs * sy * pt_per_unit) if cur_fs is not None else 7.5
@@ -433,6 +478,23 @@ def audit_svg(
                         out_of_bounds.append(
                             f"text({short_txt!r}) anchor=({px:.1f},{py:.1f}) outside viewBox"
                         )
+                    non_bg_bboxes.append((px - 4.0, py - 4.0, px + 4.0, py + 4.0))
+                    is_vertical_rot = abs(cur_ctm[0]) < 0.25 and abs(cur_ctm[1]) > 0.75
+                    eff_font_svg = (cur_fs * sy) if cur_fs is not None else 14.0
+                    in_special = bool(
+                        merged_classes
+                        & {
+                            "cv-real-patch-grid",
+                            "cv-wavelet-stack",
+                            "cv-multiscale-strip",
+                            "legend-bar",
+                            "legend-card",
+                            "cv-container-title",
+                            "stage-repeat",
+                        }
+                    )
+                    if not in_special and cur_layer in ("layer-nodes", "layer-labels", ""):
+                        node_text_checks.append((px, py, full_txt, eff_font_svg, is_vertical_rot))
 
                 # Check 2 (Strict): Leaked LaTeX macros / bare braces / bare math subscripts
                 leak_reason = _detect_leaked_macro(full_raw.strip())
@@ -519,6 +581,8 @@ def audit_svg(
                         vertical_pill_count += 1
                     elif w_svg * h_svg >= 2000.0 and w_svg > 1.35 * h_svg:
                         horizontal_button_count += 1
+                if not in_composite and rrx >= 6.5 and w_pt >= 20.0 and h_pt >= 14.0:
+                    bubbly_cards.append(f"rect({rw:.0f}x{rh:.0f}, rx={rrx:.1f})")
 
             if rw > 0 and rh > 0:
                 corners = [
@@ -528,11 +592,54 @@ def audit_svg(
                     _apply_mat(cur_ctm, rx0, ry0 + rh),
                 ]
                 _check_bbox("rect", corners, f"{rx0:.0f},{ry0:.0f},{rw:.0f}x{rh:.0f}")
+                xs = [p[0] for p in corners]
+                ys = [p[1] for p in corners]
+                rbbox = (min(xs), min(ys), max(xs), max(ys))
+                is_bg_rect = (cur_layer == "layer-bg") or (
+                    rw >= vb_w * 0.96 and rh >= vb_h * 0.96 and rx0 <= min_x + 4.0 and ry0 <= min_y + 4.0
+                )
+                if not is_bg_rect:
+                    non_bg_bboxes.append(rbbox)
+                if cur_layer == "layer-nodes" and not is_bg_rect and fill not in ("", "none", "transparent"):
+                    content_element_bboxes.append((*rbbox, f"rect({rw:.0f}x{rh:.0f})"))
+                    if (rbbox[2] - rbbox[0]) * (rbbox[3] - rbbox[1]) < 24000.0:
+                        node_module_rects.append((*rbbox, f"rect({rw:.0f}x{rh:.0f})"))
+                    in_comp_col = bool(
+                        merged_classes
+                        & {
+                            "cv-math-bg",
+                            "cv-real-patch-grid",
+                            "cv-wavelet-stack",
+                            "cv-multiscale-strip",
+                            "cv-mechanism-inset",
+                            "cv-image-real",
+                            "cv-image-proxy",
+                            "cv-layer-stack",
+                        }
+                    )
+                    if not in_comp_col and w_pt >= 12.0 and h_pt >= 10.0:
+                        node_collision_boxes.append((*rbbox, f"rect({rw:.0f}x{rh:.0f})"))
+                if (
+                    cur_layer == "layer-containers"
+                    and not is_bg_rect
+                    and "legend-card-frame" not in merged_classes
+                    and "cv-layer-stack" not in merged_classes
+                    and w_svg >= 220.0
+                    and h_svg >= 110.0
+                ):
+                    # Deduplicate stacked background/banner/border rects belonging to the same tabbed_group
+                    is_dup = any(
+                        abs(cx0 - rbbox[0]) < 2.0
+                        and abs(cy0 - rbbox[1]) < 2.0
+                        and abs(cx1 - rbbox[2]) < 2.0
+                        and abs(cy1 - rbbox[3]) < 2.0
+                        for (cx0, cy0, cx1, cy1, _) in container_rects
+                    )
+                    if not is_dup:
+                        container_rects.append((*rbbox, f"container({rw:.0f}x{rh:.0f})"))
                 if has_dash and "legend-card-frame" not in merged_classes and w_pt >= 35.0 and h_pt >= 20.0:
-                    xs = [p[0] for p in corners]
-                    ys = [p[1] for p in corners]
                     dashed_boxes.append(
-                        (min(xs), min(ys), max(xs), max(ys), f"{rx0:.0f},{ry0:.0f},{rw:.0f}x{rh:.0f}")
+                        (*rbbox, f"{rx0:.0f},{ry0:.0f},{rw:.0f}x{rh:.0f}")
                     )
 
         elif tag == "circle":
@@ -599,9 +706,72 @@ def audit_svg(
             break
 
     accent_colors_used = sorted(accent_hue_buckets.values())
-    horizontal_button_bias = horizontal_button_count >= 4 and horizontal_button_count > max(
-        2, int(vertical_pill_count * 1.5)
-    )
+    horizontal_button_bias = False
+
+    # Gate A (Strict + De-AI): Text overflow inside enclosing module boxes
+    for tx_pt, ty_pt, t_str, f_svg, is_vert in node_text_checks:
+        if not t_str:
+            continue
+        enclosing = [
+            (bx0, by0, bx1, by1, bdesc)
+            for (bx0, by0, bx1, by1, bdesc) in node_module_rects
+            if bx0 - 2.0 <= tx_pt <= bx1 + 2.0 and by0 - 2.0 <= ty_pt <= by1 + 2.0
+        ]
+        if not enclosing:
+            continue
+        bx0, by0, bx1, by1, bdesc = min(enclosing, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+        avail_span = (by1 - by0) if is_vert else (bx1 - bx0)
+        est_span = len(t_str) * f_svg * 0.48
+        if est_span > avail_span + 6.0:
+            text_overflow_boxes.append(f"{t_str!r} ({est_span:.0f} > {avail_span:.0f} in {bdesc})")
+
+    # Gate B (De-AI): Unintended node-to-node overlaps
+    for i in range(len(node_collision_boxes)):
+        ax0, ay0, ax1, ay1, adesc = node_collision_boxes[i]
+        area_a = max(1.0, (ax1 - ax0) * (ay1 - ay0))
+        for j in range(i + 1, len(node_collision_boxes)):
+            bx0, by0, bx1, by1, bdesc = node_collision_boxes[j]
+            area_b = max(1.0, (bx1 - bx0) * (by1 - by0))
+            ix0, iy0 = max(ax0, bx0), max(ay0, by0)
+            ix1, iy1 = min(ax1, bx1), min(ay1, by1)
+            if ix1 > ix0 and iy1 > iy0:
+                inter_area = (ix1 - ix0) * (iy1 - iy0)
+                min_area = min(area_a, area_b)
+                # Ignore intentional concentric nesting (>= 85% containment)
+                if 0.20 * min_area < inter_area < 0.85 * min_area:
+                    node_collisions.append(f"{adesc} overlaps {bdesc}")
+
+    # Gate C (De-AI): Hollow dashed/panel containers (< 16% interior density) & dead canvas margins
+    for i, (cx0, cy0, cx1, cy1, cdesc) in enumerate(container_rects):
+        c_area = max(1.0, (cx1 - cx0) * (cy1 - cy0))
+        covered = 0.0
+        for ex0, ey0, ex1, ey1, _ in content_element_bboxes:
+            ecx, ecy = (ex0 + ex1) * 0.5, (ey0 + ey1) * 0.5
+            if cx0 <= ecx <= cx1 and cy0 <= ecy <= cy1:
+                covered += max(0.0, (min(cx1, ex1) - max(cx0, ex0)) * (min(cy1, ey1) - max(cy0, ey0)))
+        # Include direct strict sub-containers when checking outer macro stage density
+        has_sub_containers = False
+        for j, (sx0, sy0, sx1, sy1, _) in enumerate(container_rects):
+            if i == j:
+                continue
+            if cx0 <= sx0 + 2.0 and cy0 <= sy0 + 2.0 and sx1 <= cx1 + 2.0 and sy1 <= cy1 + 2.0:
+                s_area = (sx1 - sx0) * (sy1 - sy0)
+                if s_area < c_area * 0.92:
+                    has_sub_containers = True
+                    covered += s_area * 0.45
+        eff_ratio = covered / c_area
+        if eff_ratio < 0.16 and not (has_sub_containers and eff_ratio >= 0.12):
+            hollow_containers.append(f"{cdesc} fill={eff_ratio:.0%}")
+
+    if (filled_module_rects + real_image_count) >= 5 and non_bg_bboxes:
+        max_cx = max(b[2] for b in non_bg_bboxes)
+        max_cy = max(b[3] for b in non_bg_bboxes)
+        if max_cy < min_y + vb_h * 0.74 or max_cx < min_x + vb_w * 0.74:
+            dead_canvas_margin = (
+                f"content ends at ({max_cx:.0f}/{max_x:.0f}, {max_cy:.0f}/{max_y:.0f}) — "
+                "tighten height_pt or distribute layout across full width"
+            )
+
     pure_box_flowchart = (
         filled_module_rects >= 10
         and connector_arrow_count >= 9
@@ -617,10 +787,21 @@ def audit_svg(
             f"Prose bloat in figure ({len(prose_bloat_texts)} long/sentence label(s), e.g. {sample}): "
             "replace explanatory English phrases with math symbols or visual CV primitives"
         )
-    if horizontal_button_bias:
+    if node_collisions:
         de_ai_warnings.append(
-            f"Horizontal button bias ({horizontal_button_count} wide flat boxes vs {vertical_pill_count} vertical pills): "
-            "convert horizontal-flow operators to -90 deg narrow vertical capsules (c.op_pill / c.layer_stack)"
+            f"Node collision(s) ({len(node_collisions)}, e.g. {node_collisions[0]}): separate overlapping modules"
+        )
+    if hollow_containers:
+        de_ai_warnings.append(
+            f"Hollow container(s) ({len(hollow_containers)}, e.g. {hollow_containers[0]}): "
+            "wrap snugly via c.fit_group_bbox(...) or populate internal mechanics"
+        )
+    if dead_canvas_margin:
+        de_ai_warnings.append(f"Excessive empty canvas margin ({dead_canvas_margin})")
+    if len(bubbly_cards) >= 3 or shadow_use_count >= 4:
+        de_ai_warnings.append(
+            f"Bubbly SaaS card styling ({len(bubbly_cards)} rx>=6.5 rects, {shadow_use_count} shadows): "
+            "use crisp academic corners (rx=1.5–3.5) and flat print styling"
         )
     if sublabel_count > 1:
         de_ai_warnings.append(
@@ -665,6 +846,9 @@ def audit_svg(
     if leaked_macros:
         sample_leak = "; ".join(f"{t!r} ({why})" for t, why in leaked_macros[:3])
         warnings.append(f"{len(leaked_macros)} leaked LaTeX/math token(s): {sample_leak}")
+    if text_overflow_boxes:
+        sample_ov = "; ".join(text_overflow_boxes[:3])
+        warnings.append(f"{len(text_overflow_boxes)} text overflow inside box(es): {sample_ov}")
     if de_ai and de_ai_warnings:
         warnings.extend(de_ai_warnings)
 
@@ -684,6 +868,11 @@ def audit_svg(
         "heavy_black_cards": heavy_black_cards[:10],
         "out_of_bounds": out_of_bounds[:15],
         "leaked_macros": leaked_macros[:15],
+        "text_overflow_boxes": text_overflow_boxes[:15],
+        "node_collisions": node_collisions[:15],
+        "hollow_containers": hollow_containers[:10],
+        "dead_canvas_margin": dead_canvas_margin,
+        "bubbly_cards": bubbly_cards[:10],
         "prose_bloat_texts": prose_bloat_texts[:15],
         "horizontal_button_count": horizontal_button_count,
         "vertical_pill_count": vertical_pill_count,

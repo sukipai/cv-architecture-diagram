@@ -17,7 +17,7 @@ _TINY_PNG_B64 = (
 
 
 class TestTensors(unittest.TestCase):
-    def test_all_13_primitives_render_valid_svg_and_anchors(self):
+    def test_all_12_primitives_render_valid_svg_and_anchors(self):
         from canvas import ArchCanvas
         from render_and_audit import audit_svg
         import tensors as T
@@ -27,26 +27,20 @@ class TestTensors(unittest.TestCase):
         a_stack = T.feature_stack(c, 100, 45, 42, 54, count=4, color="mint", label="LRMS")
         a_enc = T.unet_pyramid(c, 190, 35, stages=3, mode="encoder", color="sky")
         a_dec = T.unet_pyramid(c, 330, 35, stages=3, mode="decoder", color="peach")
-        a_fft = T.freq_spectrum_card(c, 470, 40, 56, 56, mode="fft", label="FFT")
-        a_dwt = T.freq_spectrum_card(c, 540, 40, 56, 56, mode="wavelet", label="DWT")
-        a_hp = T.freq_spectrum_card(c, 610, 40, 56, 56, mode="highpass", label="HP")
-        a_cw = T.channel_weights(c, 690, 40, 18, 60, bars=6, color="accent", label="CA")
-        a_mtf = T.blur_kernel_card(c, 740, 40, size=48, mode="mtf", label="MTF")
-        a_ps = T.blur_kernel_card(c, 810, 40, size=48, mode="pixel_shuffle", label="PS ×2")
+        a_cw = T.channel_weights(c, 500, 40, 18, 60, bars=6, color="accent", label="CA")
         a_pg = T.patch_grid(c, 30, 180, size=60, rows=4, cols=4, highlight=[(1, 1), (1, 2)])
         a_mg = T.masked_grid(c, 110, 180, size=60, rows=4, cols=4, mask_indices=[(0, 1), (2, 2)])
         a_tok = T.token_strip(c, 200, 195, count=6, cls_token=True)
         a_iso = T.isometric_grid(c, 340, 205, rows=4, cols=4, highlight_region=(1, 1, 3, 3, "#D7E8FF"))
         a_att = T.attention_matrix(c, 500, 180, size=60, n=5, mode="diagonal")
-        a_noi = T.noise_map(c, 590, 180, 56, 56, seed=7, label="x_T")
-        a_img = T.image_card(c, 680, 180, 56, 56, proxy="pan", caption="PAN")
-        a_lrms = T.image_card(c, 760, 180, 56, 56, proxy="lrms", stacked=3, caption="LRMS")
-        a_gcube = T.grid_cube_3d(c, 850, 180, w=48, h=48, depth=18, rows=3, cols=3, slices=3, label="X_in", dims="H×W×C")
+        a_img = T.image_card(c, 600, 180, 56, 56, proxy="pan", caption="PAN")
+        a_lrms = T.image_card(c, 690, 180, 56, 56, proxy="lrms", stacked=3, caption="LRMS")
+        a_gcube = T.grid_cube_3d(c, 790, 180, w=48, h=48, depth=18, rows=3, cols=3, slices=3, label="X_in", dims="H×W×C")
         a_zoom = T.zoom_callout(c, a_cube, {"x": 30, "y": 290, "w": 220, "h": 90}, color="accent")
 
         all_anchors = (
-            a_cube, a_stack, a_enc, a_dec, a_fft, a_dwt, a_hp, a_cw,
-            a_mtf, a_ps, a_pg, a_mg, a_tok, a_iso, a_att, a_noi, a_img, a_lrms, a_gcube, a_zoom,
+            a_cube, a_stack, a_enc, a_dec, a_cw,
+            a_pg, a_mg, a_tok, a_iso, a_att, a_img, a_lrms, a_gcube, a_zoom,
         )
         for a in all_anchors:
             for k in ("left", "right", "top", "bottom", "center", "x", "y", "w", "h"):
@@ -57,6 +51,7 @@ class TestTensors(unittest.TestCase):
             self.assertIn(corner, a_iso)
 
         svg_text = c.to_svg()
+        self.assertNotIn("cv-image-proxy", svg_text)
         root = ET.fromstring(svg_text)
         self.assertEqual(root.tag.split("}")[-1], "svg")
 
@@ -64,7 +59,8 @@ class TestTensors(unittest.TestCase):
         self.assertEqual(report["tiny_texts"], [], f"Unexpected tiny_texts: {report['tiny_texts']}")
         self.assertEqual(report["heavy_black_cards"], [])
         self.assertEqual(report["out_of_bounds"], [], f"Unexpected out_of_bounds: {report['out_of_bounds']}")
-        self.assertTrue(report["passed"])
+        self.assertEqual(report["vector_proxy_count"], 0)
+        self.assertTrue(report["passed"], f"Unexpected warnings: {report['warnings']}")
 
     def test_variants_and_image_card_proxies_and_base64(self):
         from canvas import ArchCanvas
@@ -83,7 +79,6 @@ class TestTensors(unittest.TestCase):
             anc_real = T.image_card(c, 600, 30, 52, 52, img_path=img_file, stacked=2, caption="Real")
             self.assertIn("right", anc_real)
 
-        T.blur_kernel_card(c, 20, 140, size=48, mode="gaussian", label="Gauss")
         T.attention_matrix(c, 90, 140, size=56, n=4, mode="causal", label="Causal")
         T.attention_matrix(c, 170, 140, size=56, n=4, mode="full", label="Full")
         T.channel_weights(c, 250, 150, 64, 24, bars=6, vertical=False, label="SE")
@@ -106,10 +101,6 @@ class TestTensors(unittest.TestCase):
         c = ArchCanvas(venue="cvpr", height_pt=120)
         with self.assertRaises(ValueError):
             T.unet_pyramid(c, 10, 10, mode="invalid")
-        with self.assertRaises(ValueError):
-            T.freq_spectrum_card(c, 10, 10, 40, 40, mode="invalid")
-        with self.assertRaises(ValueError):
-            T.blur_kernel_card(c, 10, 10, mode="invalid")
         with self.assertRaises(ValueError):
             T.attention_matrix(c, 10, 10, mode="invalid")
         with self.assertRaises(ValueError):
@@ -246,14 +237,20 @@ class TestRenderAuditAndFetch(unittest.TestCase):
         import tensors as T
 
         # 1. Authentic 2-level dashed containers + thin #14171A ink borders + 3+ semantic colors MUST PASS!
-        c_authentic = ArchCanvas(venue="tgrs", layout="double", height_pt=160, style="classic_ink")
-        c_authentic.stage_group(20, 15, 520, 220, title="Macro Pipeline", fill="mat_cream")
-        c_authentic.tabbed_group(40, 50, 220, 150, title="HFEM", role="sky", tab_style="top_banner")
-        c_authentic.tabbed_group(285, 50, 220, 150, title="LFMM", role="peach", tab_style="top_banner")
-        c_authentic.layer_stack(60, 95, [("Conv", "mint"), ("Sigmoid", "lavender"), ("CA", "sky")], strip_w=24, strip_h=72)
-        c_authentic.arrow([(260, 120), (285, 120)], color="#1D5FA7", label="Blue")
-        c_authentic.arrow([(260, 150), (285, 150)], color="#D96B27", label="Orange")
-        c_authentic.arrow([(260, 180), (285, 180)], color="#C92A2A", label="Crimson")
+        c_authentic = ArchCanvas(venue="tgrs", layout="double", height_pt=128, style="classic_ink")
+        c_authentic.stage_group(20, 15, 990, 210, title="Macro Pipeline", fill="mat_cream")
+        c_authentic.tabbed_group(38, 48, 300, 145, title="HFEM", role="sky", tab_style="top_banner")
+        c_authentic.tabbed_group(364, 48, 300, 145, title="LFMM", role="peach", tab_style="top_banner")
+        s1 = c_authentic.layer_stack(60, 92, [("Conv", "mint"), ("Sigmoid", "lavender"), ("CA", "sky")], strip_w=40, strip_h=80)
+        op1 = c_authentic.op_node(250, 132, "*", r=10.0)
+        c_authentic.arrow([s1["right"], op1["left"]])
+        s2 = c_authentic.layer_stack(386, 92, [("Norm", "lavender"), ("SSM", "peach"), ("MLP", "sky")], strip_w=40, strip_h=80)
+        op2 = c_authentic.op_node(576, 132, "+", r=10.0)
+        c_authentic.arrow([s2["right"], op2["left"]])
+        c_authentic.legend_card(696, 62, 290, [("+", "Add"), ("*", "Gate"), ("sky", "HFEM"), ("peach", "LFMM")], cols=2)
+        c_authentic.arrow([(338, 115), (364, 115)], color="#1D5FA7", label="Blue")
+        c_authentic.arrow([(338, 145), (364, 145)], color="#D96B27", label="Orange")
+        c_authentic.arrow([(338, 175), (364, 175)], color="#C92A2A", label="Crimson")
         rep_auth = audit_svg(ET.fromstring(c_authentic.to_svg()), width_pt=c_authentic.width_pt, de_ai=True)
         self.assertEqual(rep_auth["max_dashed_depth"], 2)
         self.assertEqual(rep_auth["nested_dashed_containers"], [])
@@ -281,15 +278,15 @@ class TestRenderAuditAndFetch(unittest.TestCase):
 
         # 3. >3 circular Web-UI badge icons vs <=3
         c_badges = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
-        for i, name in enumerate(("snowflake", "flame", "fft", "wavelet")):
+        for i, name in enumerate(("snowflake", "flame", "lock", "unlock")):
             c_badges.add(render_icon(name, x=30 + i * 50, y=40, size=24, variant="badge"), layer="nodes")
         rep_badges = audit_svg(ET.fromstring(c_badges.to_svg()), width_pt=c_badges.width_pt, de_ai=True)
         self.assertEqual(rep_badges["web_badge_icon_count"], 4)
         self.assertFalse(rep_badges["passed"])
 
-        # 4. Synthetic vector image_card proxy vs real embedded image + CLI --de-ai gate
+        # 4. Synthetic vector cv-image-proxy clipart vs real embedded image + CLI --de-ai gate
         c_proxy = ArchCanvas(venue="cvpr", layout="double", height_pt=120)
-        T.image_card(c_proxy, 40, 40, 60, 60, proxy="pan", caption="PAN")
+        c_proxy.add('<g class="cv-image-proxy"><rect x="40" y="40" width="60" height="60" fill="#CBD5E1"/></g>', layer="nodes")
         rep_proxy = audit_svg(ET.fromstring(c_proxy.to_svg()), width_pt=c_proxy.width_pt, de_ai=True)
         self.assertEqual(rep_proxy["vector_proxy_count"], 1)
         self.assertFalse(rep_proxy["passed"])
@@ -341,13 +338,54 @@ class TestRenderAuditAndFetch(unittest.TestCase):
             self.assertGreaterEqual(len(rep_leak["leaked_macros"]), 1, f"Did not flag leaked token: {bad_label!r}")
             self.assertFalse(rep_leak["passed"])
 
-        # Gate 3: Horizontal button bias (wide w > 1.35*h buttons outnumbering vertical pills despite image+stack)
-        c_horiz = _base_canvas_with_image_and_stack()
+        # Gate 3 (v3): Horizontal macro blocks in tight layout PASS, while text overflow, hollow boxes,
+        # node collisions, dead canvas margins, and bubbly rx>=6.5 SaaS cards are caught!
+        c_horiz_ok = ArchCanvas(venue="cvpr", layout="double", height_pt=68, style="classic_ink")
+        CV.real_image_tile(c_horiz_ok, 24, 34, 52, 52, scene, label="PAN")
+        c_horiz_ok.layer_stack(96, 28, [("LN", "lavender"), ("Conv", "mint")], strip_w=20, strip_h=60)
         for i in range(5):
-            c_horiz.module_box(170 + i * 130, 48, 108, 38, f"Block {i}", role="sky")
-        rep_horiz = audit_svg(ET.fromstring(c_horiz.to_svg()), width_pt=c_horiz.width_pt, de_ai=True)
-        self.assertTrue(rep_horiz["horizontal_button_bias"])
-        self.assertFalse(rep_horiz["passed"])
+            c_horiz_ok.module_box(160 + i * 160, 38, 120, 38, f"Block {i}", role="sky")
+        rep_horiz = audit_svg(ET.fromstring(c_horiz_ok.to_svg()), width_pt=c_horiz_ok.width_pt, de_ai=True)
+        self.assertFalse(rep_horiz["horizontal_button_bias"])
+        self.assertTrue(rep_horiz["passed"], f"Horizontal macro flow failed: {rep_horiz['warnings']}")
+
+        # Gate 3b: Text overflow inside a narrow module box fails even --strict
+        c_ov = _base_canvas_with_image_and_stack()
+        c_ov.module_box(200, 40, 60, 36, "UltraLongModuleNameOverflow", role="sky")
+        rep_ov = audit_svg(ET.fromstring(c_ov.to_svg()), width_pt=c_ov.width_pt, de_ai=False)
+        self.assertGreaterEqual(len(rep_ov["text_overflow_boxes"]), 1)
+        self.assertFalse(rep_ov["passed"])
+
+        # Gate 3c: Node collision fails --de-ai
+        c_col = _base_canvas_with_image_and_stack()
+        c_col.module_box(220, 40, 90, 44, "Mod A", role="sky")
+        c_col.module_box(255, 52, 90, 44, "Mod B", role="peach")
+        rep_col = audit_svg(ET.fromstring(c_col.to_svg()), width_pt=c_col.width_pt, de_ai=True)
+        self.assertGreaterEqual(len(rep_col["node_collisions"]), 1)
+        self.assertFalse(rep_col["passed"])
+
+        # Gate 3d: Hollow container + dead canvas margin fail --de-ai
+        c_hol = _base_canvas_with_image_and_stack()
+        c_hol.stage_group(170, 24, 420, 210, title="Hollow Stage")
+        c_hol.module_box(190, 60, 50, 26, "Tiny", role="mint")
+        rep_hol = audit_svg(ET.fromstring(c_hol.to_svg()), width_pt=c_hol.width_pt, de_ai=True)
+        self.assertGreaterEqual(len(rep_hol["hollow_containers"]), 1)
+        self.assertFalse(rep_hol["passed"])
+
+        c_dead = ArchCanvas(venue="cvpr", layout="double", height_pt=300, style="classic_ink")
+        for i in range(5):
+            c_dead.module_box(20 + i * 90, 20, 72, 34, f"B{i}", role="sky")
+        rep_dead = audit_svg(ET.fromstring(c_dead.to_svg()), width_pt=c_dead.width_pt, de_ai=True)
+        self.assertIsNotNone(rep_dead["dead_canvas_margin"])
+        self.assertFalse(rep_dead["passed"])
+
+        # Gate 3e: Bubbly rx>=6.5 cards fail --de-ai
+        c_bub = ArchCanvas(venue="cvpr", layout="double", height_pt=60, style="classic_ink")
+        for i in range(4):
+            c_bub.module_box(30 + i * 220, 30, 140, 40, f"SaaS {i}", role="sky", rx=8.0)
+        rep_bub = audit_svg(ET.fromstring(c_bub.to_svg()), width_pt=c_bub.width_pt, de_ai=True)
+        self.assertGreaterEqual(len(rep_bub["bubbly_cards"]), 3)
+        self.assertFalse(rep_bub["passed"])
 
         # Gate 4: Sublabel card abuse (> 1 cv-sublabel)
         c_sub = _base_canvas_with_image_and_stack()

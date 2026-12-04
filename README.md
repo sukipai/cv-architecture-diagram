@@ -8,15 +8,15 @@ Purpose-built for **pansharpening**, **infrared/visible & multimodal image fusio
 
 ---
 
-## Why v2? (Zero "AI Flowchart / Clipart" Feel)
+## Why v3? (Zero "AI Flowchart / Clipart" Feel on Pass 1)
 
-Most LLM-generated paper diagrams suffer from obvious AI tells: uniform rounded boxes wired like Mermaid flowcharts (`[LN] → [SiLU] → [Conv]`), fake glowing cartoon icons instead of real feature maps, simplified pseudo-math, and homogenized Morandi web palettes that ignore real CV papers.
+Most LLM-generated paper diagrams suffer from obvious AI tells: assembling generic `module_box` Lego blocks instead of drawing the paper's actual mathematical mechanism, rounded Mermaid-style connectors, bubbly SaaS shadows/corners, hollow dashed boxes, and shipping the rough Pass-1 draft without visual critique.
 
-`cv-architecture-diagram` v2 eliminates AI feel through three principles:
+`cv-architecture-diagram` v3 eliminates AI feel through three principles:
 
-1. **Reference-First Style Cloning (`Venue` = Width Only)**: `venue` locks exact physical LaTeX print width (`2 SVG units = 1 pt`), while strokes (crisp `0.5pt` `#14171A` Visio/Illustrator ink, saturated tinted borders, white cards, or borderless capsules), serif (`Times New Roman` / `STIX`) vs. sans typography, container hierarchy, and colors are cloned directly from your chosen reference figure (or one of the **84 curated real-paper figures** in [`PAPERS_GALLERY.md`](./references/examples/PAPERS_GALLERY.md)).
-2. **Unrestricted Full-Stack Python (`cv_ops.py` + `numpy` / `cv2` / `PIL` / `matplotlib`)**: Instead of restricting Python to toy vector clipart, `scripts/cv_ops.py` computes **real 2D FFT spectra**, **real 2D Haar wavelet `LL/LH/HL/HH` sub-bands**, **real high-pass/Sobel residuals**, **3D perspective-sheared multi-band image slabs**, **numbered patch grids**, **deformable sampling insets**, and **native vector multi-line/fractional equations (`rich_math`)**.
-3. **Authentic CV Visual Grammar (`layer_stack` & `tabbed_group`)**: Packs sequential neural ops tightly side-by-side without Mermaid arrow clutter, supports 2–3 level hierarchical banners/floating-pill zoom containers (`FDMamba` / `PAN-Crafter` / `S2BNet` style), and audits physical print quality without false positives on real CV paper conventions.
+1. **80/20 Craft Rule (Lock Physics, Free the Hero Mechanism)**: `ArchCanvas` locks the 20% print physics (`venue` width, crisp `rx=2.2–2.8` academic strokes, `corner_r=0.0` sharp `90°` elbows, bottom-up `fit_group_bbox`, `row`/`col`), while **requiring 1–2 bespoke Python/SVG mechanism drawings** (`c.add('<path|polygon ...>')` + `cv_ops.py` computed visuals + `rich_math`) for every paper's core contribution.
+2. **Real Domain Assets & Signal Processing (`cv_ops.py` + `numpy` / `cv2`)**: Real bundled satellite & natural image patches (`references/assets/`) replace synthetic clipart, powering real 2D FFT spectra, Haar DWT sub-bands, high-pass residuals, and 3D perspective slabs alongside `rich_math` equations.
+3. **Mandatory Two-Pass Adversarial Critique & Geometry Auditor**: Every diagram goes through `v1_draft` → independent visual review against a matched real paper in [`PAPERS_GALLERY.md`](./references/examples/PAPERS_GALLERY.md) → `v2_final`, guarded by `render_and_audit.py` checks for box-text overflow, node collisions, hollow containers, and dead canvas margins.
 
 ---
 

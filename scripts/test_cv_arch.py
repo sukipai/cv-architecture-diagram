@@ -174,7 +174,7 @@ class TestEndToEndStrictRender(unittest.TestCase):
         c = ArchCanvas(
             venue="tgrs",
             layout="double",
-            height_pt=240.0,
+            height_pt=108.0,
             style="classic_ink",
             palette={"custom_mint": "#DDF0E2"},
         )
@@ -247,7 +247,7 @@ class TestEndToEndStrictRender(unittest.TestCase):
             pages, pw, ph = _read_pdfinfo_size_and_pages(pdf_p)
             self.assertEqual(pages, 1)
             self.assertAlmostEqual(pw, 515.5, delta=1.0)
-            self.assertAlmostEqual(ph, 240.0, delta=1.0)
+            self.assertAlmostEqual(ph, 108.0, delta=1.0)
 
 
 if __name__ == "__main__":

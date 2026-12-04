@@ -20,7 +20,7 @@ Inspect 2–3 domain- and venue-matched PNG/JPGs under [`papers/`](./papers/) wi
 
 ## 2. Built-In API Primitive Catalogs (Syntax Lookup Only)
 
-`specimen_icons.png` and `specimen_tensors.png` below are **strictly API reference catalogs** showing the exact rendered appearance of our 30 `icons.py` micro-icons, 14 `tensors.py` visual primitives, 7 scientific `image_card` proxies, and academic `canvas.py` silhouettes—**not** framework layout templates. Rebuild them with `--strict` audit via:
+`specimen_icons.png` and `specimen_tensors.png` below are **strictly API reference catalogs** showing the exact rendered appearance of the 4 `icons.py` academic state indicators, 12 geometric `tensors.py` primitives, real bundled domain images via `cv_ops.load_sample_image`, and crisp `canvas.py` silhouettes—**not** framework layout templates. Rebuild them with `--strict` audit via:
 
 ```bash
 python3 ~/.gemini/config/skills/cv-architecture-diagram/scripts/build_specimens.py
@@ -54,5 +54,5 @@ python3 ~/.gemini/config/skills/cv-architecture-diagram/scripts/fetch_arxiv_figu
 
 | File | Venue | Paradigm | Notes |
 | :--- | :--- | :--- | :--- |
-| `specimen_icons.png` | CVPR (`double`, 495 pt) | API Catalog (Icons) | Visual lookup grid of all 30 pure-SVG CV/fusion/SR micro-icons in `badge` and `outline` variants with canonical names (syntax lookup only) |
-| `specimen_tensors.png` | CVPR (`double`, 495 pt) | API Catalog (Primitives & Silhouettes) | Visual lookup grid of all 14 `tensors.py` primitives (`cuboid_3d`, `feature_stack`, `unet_pyramid`, `freq_spectrum_card`, `channel_weights`, `blur_kernel_card`, `patch_grid`, `masked_grid`, `token_strip`, `isometric_grid`, `attention_matrix`, `noise_map`, 7 scientific `image_card` proxies, `zoom_callout`, `grid_cube_3d`) plus `canvas.py` academic silhouettes (`trapezoid_box`, `bowtie_box`, `white_card`, `opacity`, semantic `arrow` styles) (syntax lookup only) |
+| `specimen_icons.png` | CVPR (`double`, 495 pt) | API Catalog (State Icons) | Visual lookup grid of the 4 pure-SVG academic parameter-state indicators (`snowflake`, `flame`, `lock`, `unlock`) in `outline` (default) and `badge` variants |
+| `specimen_tensors.png` | CVPR (`double`, 495 pt) | API Catalog (Primitives & Real Signals) | Visual lookup grid of the 12 geometric `tensors.py` primitives (`cuboid_3d`, `feature_stack`, `unet_pyramid`, `channel_weights`, `patch_grid`, `masked_grid`, `token_strip`, `isometric_grid`, `attention_matrix`, real-asset `image_card`, `zoom_callout`, `grid_cube_3d`), real `cv_ops.py` computed visuals, and sharp-elbow `canvas.py` silhouettes |

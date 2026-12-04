@@ -44,7 +44,7 @@ _ARROW_STYLES: Dict[str, Dict[str, Any]] = {
     "dashed": {"color": "ink", "stroke_width": 1.05, "dashed": True, "dash": "4.5 3.5"},
 }
 
-_DEFAULT_MARKER_SIZE: float = 5.6
+_DEFAULT_MARKER_SIZE: float = 5.0
 
 _MATH_SYMBOLS: Dict[str, str] = {
     r"\alpha": "α",
@@ -123,11 +123,13 @@ _MATH_SYMBOLS: Dict[str, str] = {
     r"\neq": "≠",
     r"\ne": "≠",
     r"\rightarrow": "→",
+    r"\longrightarrow": "⟶",
     r"\to": "→",
     r"\leftarrow": "←",
     r"\gets": "←",
     r"\leftrightarrow": "↔",
     r"\Rightarrow": "⇒",
+    r"\Longrightarrow": "⟹",
     r"\Leftarrow": "⇐",
     r"\Leftrightarrow": "⇔",
     r"\mapsto": "↦",
@@ -490,10 +492,10 @@ class ArchCanvas:
             return self._markers[key]
         self._markers[key] = marker_id
         self.defs.append(
-            f'<marker id="{marker_id}" viewBox="0 0 10 10" refX="7.9" refY="5.0" '
+            f'<marker id="{marker_id}" viewBox="0 0 10 10" refX="8.2" refY="5.0" '
             f'markerUnits="userSpaceOnUse" markerWidth="{marker_size:.1f}" markerHeight="{marker_size:.1f}" '
             f'orient="auto-start-reverse">'
-            f'<path d="M 1.0 2.1 L 8.8 5.0 L 1.0 7.9 L 2.9 5.0 Z" fill="{escape(hex_color)}"/>'
+            f'<path d="M 0.8 2.2 L 9.0 5.0 L 0.8 7.8 L 2.4 5.0 Z" fill="{escape(hex_color)}"/>'
             f"</marker>"
         )
         return marker_id
@@ -581,7 +583,7 @@ class ArchCanvas:
             if white_card and self.theme.module_stroke_mode != "white_card":
                 base_sw = 1.65 if hero else 1.40
             stroke_w = (base_sw if stroke_width is None else float(stroke_width)) if stroke_hex.lower() != "none" else 0.0
-            use_shadow = True if shadow is None else shadow
+            use_shadow = self.theme.shadow_enabled if shadow is None else shadow
         elif self.theme.module_stroke_mode == "ink":
             fill_hex = self.resolve_color(role)
             if stroke is not None:
@@ -823,9 +825,9 @@ class ArchCanvas:
         y: float,
         label: str,
         role: str = "mint",
-        w: float = 19.0,
-        h: float = 60.0,
-        rx: float = 4.2,
+        w: float = 18.5,
+        h: float = 58.0,
+        rx: float = 2.4,
         font_pt: float = 7.2,
         bold: bool = False,
         hero: bool = False,
@@ -864,9 +866,9 @@ class ArchCanvas:
         y: float,
         layers: Sequence[Union[Tuple[str, str], Dict[str, Any]]],
         orientation: str = "horizontal",
-        strip_w: float = 24.0,
-        strip_h: float = 82.0,
-        gap: float = 3.5,
+        strip_w: float = 21.0,
+        strip_h: float = 72.0,
+        gap: float = 1.6,
         rx: Optional[float] = None,
         stroke: Optional[str] = None,
         stroke_width: Optional[float] = None,
@@ -983,7 +985,7 @@ class ArchCanvas:
         fill_opacity: float = 0.55,
         stroke: Optional[str] = None,
         dashed: bool = True,
-        rx: float = 7.0,
+        rx: float = 3.5,
         title_pt: float = 8.2,
         title_color: Optional[str] = None,
         italic_title: bool = False,
@@ -1186,7 +1188,7 @@ class ArchCanvas:
         waist: float = 0.58,
         white_card: bool = False,
         hero: bool = False,
-        shadow: bool = True,
+        shadow: Optional[bool] = None,
         status: Optional[str] = None,
         status_variant: str = "compact",
         stroke: Optional[str] = None,
@@ -1327,7 +1329,7 @@ class ArchCanvas:
         fill: str = "none",
         stroke: Optional[str] = None,
         dashed: bool = True,
-        rx: float = 7.0,
+        rx: float = 3.5,
         title_pos: str = "top",
         title_pt: float = 8.0,
         fill_opacity: float = 0.65,
@@ -1521,7 +1523,7 @@ class ArchCanvas:
         head: bool = True,
         start_head: bool = False,
         curved: bool = False,
-        corner_r: float = 8.0,
+        corner_r: float = 0.0,
         label: Optional[str] = None,
         label_offset: Tuple[float, float] = (0.0, -7.0),
         label_pt: float = 6.8,
@@ -1529,7 +1531,7 @@ class ArchCanvas:
         style: str = "flow",
         layer: str = "connectors",
     ) -> None:
-        """Draw a styled straight, rounded-elbow, or cubic-Bezier connector arrow."""
+        """Draw a styled straight, crisp orthogonal, or cubic-Bezier connector arrow."""
         if len(points) < 2:
             raise ValueError("arrow() requires at least 2 points.")
 
@@ -1545,17 +1547,18 @@ class ArchCanvas:
         eff_dash = preset["dash"] if dash is None else dash
 
         line_hex = self._resolve_line_color(eff_color)
-        marker_sz = 9.4 if eff_sw >= 2.8 else _DEFAULT_MARKER_SIZE
+        marker_sz = 8.8 if eff_sw >= 2.8 else _DEFAULT_MARKER_SIZE
         marker_id = self._ensure_marker(line_hex, marker_size=marker_sz) if (head or start_head) else None
         d, (mx, my) = self._build_arrow_path(points, curved=curved, corner_r=corner_r)
 
+        sharp_ortho = (not curved) and float(corner_r) <= 0.2
         attrs = [
             f'd="{d}"',
             'fill="none"',
             f'stroke="{escape(line_hex)}"',
             f'stroke-width="{eff_sw:.2f}"',
-            'stroke-linecap="round"',
-            'stroke-linejoin="round"',
+            f'stroke-linecap="{"butt" if sharp_ortho else "round"}"',
+            f'stroke-linejoin="{"miter" if sharp_ortho else "round"}"',
         ]
         if eff_dashed:
             attrs.append(f'stroke-dasharray="{escape(eff_dash)}"')
@@ -2105,6 +2108,122 @@ class ArchCanvas:
             f'{"".join(spans)}</text>',
             layer=layer,
         )
+
+    # ------------------------------------------------------------------
+    # Composable Layout, Sizing & Orthogonal Routing Helpers
+    # ------------------------------------------------------------------
+    def estimate_text_width(self, text: str, font_pt: float = 7.5) -> float:
+        """Estimate single-line (or widest multiline) text span in SVG units (2 SVG units = 1 pt)."""
+        if not text:
+            return 0.0
+        font_px = float(font_pt) * 2.0
+        is_serif = "times" in self.fonts["ui"].lower() or "stix" in self.fonts["ui"].lower()
+        base_scale = 0.48 if is_serif else 0.54
+        narrow_chars = frozenset("iljtfrI1|.,:;!' ")
+        wide_chars = frozenset("MWQG@#%&×⊕⊗")
+        max_w = 0.0
+        for line in text.split("\n"):
+            units = 0.0
+            for ch in line:
+                if ch in narrow_chars:
+                    units += 0.56
+                elif ch in wide_chars or ch.isupper():
+                    units += 1.24
+                else:
+                    units += 0.96
+            max_w = max(max_w, units * font_px * base_scale)
+        return round(max_w, 2)
+
+    def row(
+        self,
+        x: float,
+        widths: Sequence[float],
+        gap: float = 14.0,
+        total_w: Optional[float] = None,
+    ) -> List[float]:
+        """Compute left x-coordinates for horizontally arranged items (optionally spanning ``total_w``)."""
+        n = len(widths)
+        if n == 0:
+            return []
+        if total_w is not None and n > 1:
+            eff_gap = (float(total_w) - sum(float(w) for w in widths)) / float(n - 1)
+        else:
+            eff_gap = float(gap)
+        xs: List[float] = []
+        cur = float(x)
+        for w in widths:
+            xs.append(round(cur, 2))
+            cur += float(w) + eff_gap
+        return xs
+
+    def col(
+        self,
+        y: float,
+        heights: Sequence[float],
+        gap: float = 12.0,
+        total_h: Optional[float] = None,
+    ) -> List[float]:
+        """Compute top y-coordinates for vertically stacked items (optionally spanning ``total_h``)."""
+        n = len(heights)
+        if n == 0:
+            return []
+        if total_h is not None and n > 1:
+            eff_gap = (float(total_h) - sum(float(h) for h in heights)) / float(n - 1)
+        else:
+            eff_gap = float(gap)
+        ys: List[float] = []
+        cur = float(y)
+        for h in heights:
+            ys.append(round(cur, 2))
+            cur += float(h) + eff_gap
+        return ys
+
+    def ortho_connect(
+        self,
+        start: Tuple[float, float],
+        end: Tuple[float, float],
+        via: str = "auto",
+        mid: Optional[float] = None,
+        **arrow_kwargs: Any,
+    ) -> None:
+        """Route a crisp orthogonal elbow connector (straight when aligned, else 90-degree hvh/vhv)."""
+        x0, y0 = float(start[0]), float(start[1])
+        x1, y1 = float(end[0]), float(end[1])
+        if abs(x0 - x1) <= 0.8 or abs(y0 - y1) <= 0.8:
+            self.arrow([(x0, y0), (x1, y1)], **arrow_kwargs)
+            return
+
+        mode = via.strip().lower()
+        if mode == "auto":
+            mode = "hvh" if abs(x1 - x0) >= abs(y1 - y0) else "vhv"
+        if mode not in ("hvh", "vhv"):
+            raise ValueError(f"Invalid ortho_connect via={via!r}. Expected 'auto', 'hvh', or 'vhv'.")
+
+        if mode == "hvh":
+            mx = (x0 + x1) * 0.5 if mid is None else float(mid)
+            pts = [(x0, y0), (mx, y0), (mx, y1), (x1, y1)]
+        else:
+            my = (y0 + y1) * 0.5 if mid is None else float(mid)
+            pts = [(x0, y0), (x0, my), (x1, my), (x1, y1)]
+        self.arrow(pts, **arrow_kwargs)
+
+    def fit_group_bbox(
+        self,
+        items: Sequence[Mapping[str, Any]],
+        pad: Union[float, Tuple[float, float, float, float]] = (12.0, 24.0, 12.0, 12.0),
+    ) -> Tuple[float, float, float, float]:
+        """Compute snug ``(x, y, w, h)`` around child anchors for bottom-up stage_group wrapping."""
+        if not items:
+            raise ValueError("fit_group_bbox() requires at least 1 anchor item.")
+        if isinstance(pad, (int, float)):
+            pl = pt = pr = pb = float(pad)
+        else:
+            pl, pt, pr, pb = (float(v) for v in pad)
+        min_x = min(float(it["x"]) for it in items) - pl
+        min_y = min(float(it["y"]) for it in items) - pt
+        max_x = max(float(it["x"]) + float(it["w"]) for it in items) + pr
+        max_y = max(float(it["y"]) + float(it["h"]) for it in items) + pb
+        return (round(min_x, 2), round(min_y, 2), round(max_x - min_x, 2), round(max_y - min_y, 2))
 
     # ------------------------------------------------------------------
     # Serialization

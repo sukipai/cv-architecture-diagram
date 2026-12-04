@@ -131,14 +131,14 @@ STYLE_PRESETS: Dict[str, VenueTheme] = {
             "crimson": "#C92A2A",
             "stage_border": "#3F4752",
         },
-        module_rx=3.6,
+        module_rx=2.4,
         module_stroke_mode="ink",
-        module_stroke_width=1.05,
+        module_stroke_width=1.00,
         shadow_enabled=False,
         fonts=dict(SERIF_FONTS),
     ),
     # 2. S2BNet / OTFM / QuatPanNet style:
-    # Distinct saturated tone-on-tone borders + optional soft elevation + crisp capsules.
+    # Distinct saturated tone-on-tone borders + crisp capsules (flat print, zero SaaS drop shadow).
     "tinted_crisp": VenueTheme(
         venue="custom",
         display_name="Tinted Crisp Capsules (S2BNet / OTFM)",
@@ -179,14 +179,14 @@ STYLE_PRESETS: Dict[str, VenueTheme] = {
             "accent2": "#C93B4B",
             "stage_border": "#22324A",
         },
-        module_rx=4.8,
+        module_rx=3.0,
         module_stroke_mode="tinted",
-        module_stroke_width=1.20,
-        shadow_enabled=True,
+        module_stroke_width=1.15,
+        shadow_enabled=False,
         fonts=dict(SERIF_FONTS),
     ),
     # 3. ARNet / TOP / PanBase style:
-    # Crisp white rounded cards with clean colored borders and airy contrast.
+    # Crisp white cards with clean colored borders and airy contrast.
     "white_card": VenueTheme(
         venue="custom",
         display_name="White Card + Colored Stroke (ARNet / TOP)",
@@ -227,10 +227,10 @@ STYLE_PRESETS: Dict[str, VenueTheme] = {
             "accent2": "#D9654C",
             "stage_border": "#5C6672",
         },
-        module_rx=4.5,
+        module_rx=2.6,
         module_stroke_mode="white_card",
-        module_stroke_width=1.35,
-        shadow_enabled=True,
+        module_stroke_width=1.25,
+        shadow_enabled=False,
         fonts=dict(DEFAULT_FONTS),
     ),
     # 4. ScaleFormer / Pan-Mamba style:
@@ -275,7 +275,7 @@ STYLE_PRESETS: Dict[str, VenueTheme] = {
             "accent2": "#C0392B",
             "stage_border": "#374151",
         },
-        module_rx=5.5,
+        module_rx=3.8,
         module_stroke_mode="none",
         module_stroke_width=0.0,
         shadow_enabled=False,
@@ -285,13 +285,13 @@ STYLE_PRESETS: Dict[str, VenueTheme] = {
 
 
 # ---------------------------------------------------------------------------
-# Default Venue Baselines (kept for backwards compatibility when style=None)
+# Default Venue Baselines (Crisp academic ink/tinted strokes, zero SaaS softness)
 # ---------------------------------------------------------------------------
 THEMES: Dict[str, VenueTheme] = {
     "cvpr": VenueTheme(
         venue="cvpr",
         display_name="CVPR",
-        archetype="Soft Morandi Borderless",
+        archetype="Crisp Academic Ink",
         default_layout="double",
         palette={
             "sky": "#DCEAF7",
@@ -328,9 +328,9 @@ THEMES: Dict[str, VenueTheme] = {
             "accent2": "#B83B3A",
             "stage_border": "#525B66",
         },
-        module_rx=6.0,
-        module_stroke_mode="none",
-        module_stroke_width=0.0,
+        module_rx=2.4,
+        module_stroke_mode="ink",
+        module_stroke_width=1.00,
         shadow_enabled=False,
         fonts=dict(DEFAULT_FONTS),
     ),
@@ -374,7 +374,7 @@ THEMES: Dict[str, VenueTheme] = {
             "accent2": "#B84A2E",
             "stage_border": "#5C6470",
         },
-        module_rx=5.5,
+        module_rx=2.6,
         module_stroke_mode="tinted",
         module_stroke_width=1.05,
         shadow_enabled=False,
@@ -420,7 +420,7 @@ THEMES: Dict[str, VenueTheme] = {
             "accent2": "#B5522B",
             "stage_border": "#606B78",
         },
-        module_rx=5.0,
+        module_rx=2.4,
         module_stroke_mode="tinted",
         module_stroke_width=0.95,
         shadow_enabled=False,
@@ -466,7 +466,7 @@ THEMES: Dict[str, VenueTheme] = {
             "accent2": "#C05A2B",
             "stage_border": "#8892A0",
         },
-        module_rx=5.5,
+        module_rx=2.8,
         module_stroke_mode="neutral_hero",
         module_stroke_width=1.0,
         shadow_enabled=False,
@@ -512,7 +512,7 @@ THEMES: Dict[str, VenueTheme] = {
             "accent2": "#D55E00",
             "stage_border": "#606B78",
         },
-        module_rx=5.0,
+        module_rx=2.6,
         module_stroke_mode="tinted",
         module_stroke_width=1.05,
         shadow_enabled=False,
@@ -558,7 +558,7 @@ THEMES: Dict[str, VenueTheme] = {
             "accent2": "#BD4E68",
             "stage_border": "#606B78",
         },
-        module_rx=5.5,
+        module_rx=2.8,
         module_stroke_mode="tinted",
         module_stroke_width=0.95,
         shadow_enabled=False,
@@ -604,7 +604,7 @@ THEMES: Dict[str, VenueTheme] = {
             "accent2": "#A9442A",
             "stage_border": "#606B78",
         },
-        module_rx=4.5,
+        module_rx=2.2,
         module_stroke_mode="tinted",
         module_stroke_width=1.0,
         shadow_enabled=False,
@@ -650,7 +650,7 @@ THEMES: Dict[str, VenueTheme] = {
             "accent2": "#B04632",
             "stage_border": "#606B78",
         },
-        module_rx=5.0,
+        module_rx=2.4,
         module_stroke_mode="tinted",
         module_stroke_width=1.0,
         shadow_enabled=False,

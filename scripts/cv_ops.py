@@ -55,6 +55,7 @@ except ImportError:
     from themes import shade_hex
 
 _SPECTRAL_SLICE_COLORS: Tuple[str, ...] = ("#C8DDF2", "#D6EAD8", "#F7DFC6", "#EAE4F8")
+ASSETS_DIR: Path = Path(__file__).resolve().parent.parent / "references" / "assets"
 
 _UID = itertools.count(1)
 
@@ -205,8 +206,43 @@ def _gaussian_blur(arr: np.ndarray, sigma: float = 2.0) -> np.ndarray:
 # ---------------------------------------------------------------------------
 # 2. Real Physical Multi-Modal, FFT, Wavelet & Residual Feature Generators
 # ---------------------------------------------------------------------------
+def load_sample_image(
+    domain: str = "remote_urban",
+    size: Optional[Tuple[int, int]] = None,
+) -> np.ndarray:
+    """Load a bundled real domain sample image (``remote_urban``, ``remote_coast``, ``natural``, ``pan``, ``ir``)."""
+    key = domain.strip().lower()
+    if key in ("remote_urban", "satellite", "lrms", "hrms"):
+        path = ASSETS_DIR / "remote_urban.png"
+        return load_image_rgb(path, size=size) if path.is_file() else synthesize_test_scene(size[0] if size else 128, seed=7)
+    if key in ("remote_coast", "coast"):
+        path = ASSETS_DIR / "remote_coast.png"
+        return load_image_rgb(path, size=size) if path.is_file() else synthesize_test_scene(size[0] if size else 128, seed=8)
+    if key in ("natural", "vi", "sr", "sr_hr", "sr_lr"):
+        path = ASSETS_DIR / "natural_building.png"
+        return load_image_rgb(path, size=size) if path.is_file() else synthesize_test_scene(size[0] if size else 128, seed=7)
+    if key == "pan":
+        base = load_sample_image("remote_urban", size=size)
+        return _to_uint8_rgb(_to_gray_float(base))
+    if key == "ir":
+        base = load_sample_image("natural", size=size).astype(np.float32) / 255.0
+        # Derive smooth thermal contrast field from luminance + warm vegetation/structure highlights
+        lum = 0.299 * base[:, :, 0] + 0.587 * base[:, :, 1] + 0.114 * base[:, :, 2]
+        warm = np.clip(base[:, :, 0] - 0.55 * base[:, :, 2], 0.0, 1.0)
+        thermal = np.clip(_gaussian_blur(0.45 * lum + 0.90 * warm, sigma=1.8), 0.0, 1.0)
+        return _apply_scientific_cmap(thermal, cmap="inferno")
+    raise ValueError(
+        f"Unknown sample domain {domain!r}. Expected 'remote_urban', 'remote_coast', 'natural', 'pan', or 'ir'."
+    )
+
+
 def synthesize_test_scene(size: int = 128, seed: int = 7) -> np.ndarray:
-    """Create a multi-scale remote-sensing coastal/urban test patch for unit tests."""
+    """Return a real bundled remote-sensing sample patch (falling back to synthetic terrain if assets are absent)."""
+    asset_name = "remote_coast.png" if int(seed) % 2 == 0 else "remote_urban.png"
+    asset_path = ASSETS_DIR / asset_name
+    if asset_path.is_file():
+        return load_image_rgb(asset_path, size=(int(size), int(size)))
+
     rng = np.random.default_rng(seed)
     h = w = int(size)
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32) / float(size)
@@ -401,9 +437,9 @@ def render_numbered_patch_grid(
     for r in range(rows):
         for c in range(cols):
             tile = rgb[r * ph : (r + 1) * ph, c * pw : (c + 1) * pw]
-            # Slight dark veil for crisp white index numbers (FDMamba style)
+            # Dark veil for crisp white index numbers (FDMamba style)
             if show_numbers:
-                tile = (tile.astype(np.float32) * 0.78).astype(np.uint8)
+                tile = (tile.astype(np.float32) * 0.62).astype(np.uint8)
             uri = encode_png_data_uri(tile)
             cx = x + c * (cw + gap)
             cy = y + r * (ch + gap)
@@ -450,7 +486,7 @@ def render_numbered_patch_grid(
 # ---------------------------------------------------------------------------
 # 3. Authentic 3D Perspective-Sheared Image Slabs, Pastel Spectral Slabs & Wavelet/Pyramid Strips
 # ---------------------------------------------------------------------------
-def _format_inline_math_spans(expr: str, sub_px: float = 11.6, base_shift: float = 2.8) -> str:
+def _format_inline_math_spans(expr: str, sub_px: float = 11.2, base_shift: float = 2.4) -> str:
     """Format an inline tag (e.g. ``x_H``, ``\\hat{x}_H``, ``F_{ms}``) into clean SVG text/tspans."""
     clean = _replace_math_macros(expr.strip())
     tokens = _tokenize_math_scripts(clean)
@@ -473,6 +509,12 @@ def _format_inline_math_spans(expr: str, sub_px: float = 11.6, base_shift: float
             else:
                 spans.append(html.escape(content))
     return "".join(spans)
+
+
+def _estimate_inline_tag_width(expr: str, font_px: float = 12.0) -> float:
+    clean = _replace_math_macros(expr.strip())
+    plain = clean.replace("{", "").replace("}", "").replace("_", "").replace("^", "")
+    return max(16.0, len(plain) * font_px * 0.62 + 8.0)
 
 
 def perspective_image_slab(
@@ -657,14 +699,16 @@ def wavelet_subband_stack(
             f'  <image x="{bx:.2f}" y="{by:.2f}" width="{tile_w:.2f}" height="{tile_h:.2f}" '
             f'href="{uri}" preserveAspectRatio="xMidYMid slice"/>'
             f'  <rect x="{bx:.2f}" y="{by:.2f}" width="{tile_w:.2f}" height="{tile_h:.2f}" '
-            f'rx="0.8" fill="none" stroke="{html.escape(border_color)}" stroke-width="0.85"/>'
+            f'rx="0.4" fill="none" stroke="{html.escape(border_color)}" stroke-width="0.80"/>'
         )
         if show_tags:
+            tag_w = max(16.0, len(b_key) * 6.8 + 7.0)
             parts.append(
-                f'  <text x="{bx + 4.0:.2f}" y="{by + 12.2:.2f}" text-anchor="start" '
-                f'font-family="{html.escape(canvas.fonts["title"])}" font-size="11.8" '
-                f'font-weight="600" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.4" '
-                f'stroke-linejoin="round" paint-order="stroke">{html.escape(b_key)}</text>'
+                f'  <rect x="{bx + 2.0:.2f}" y="{by + 2.0:.2f}" width="{tag_w:.2f}" height="13.0" '
+                f'rx="1.0" fill="#0F172A" fill-opacity="0.65"/>'
+                f'  <text x="{bx + 5.5:.2f}" y="{by + 11.6:.2f}" text-anchor="start" '
+                f'font-family="{html.escape(canvas.fonts["title"])}" font-size="11.2" '
+                f'font-weight="500" fill="#FFFFFF">{html.escape(b_key)}</text>'
             )
         anc = {
             "x": bx,
@@ -772,15 +816,17 @@ def multiscale_pool_strip(
             f'  <image x="{tx:.2f}" y="{ty:.2f}" width="{sz:.2f}" height="{sz:.2f}" '
             f'href="{uri}" preserveAspectRatio="xMidYMid slice"/>'
             f'  <rect x="{tx:.2f}" y="{ty:.2f}" width="{sz:.2f}" height="{sz:.2f}" '
-            f'rx="0.8" fill="none" stroke="{html.escape(border_color)}" stroke-width="0.85"/>'
+            f'rx="0.4" fill="none" stroke="{html.escape(border_color)}" stroke-width="0.80"/>'
         )
         if show_scale_tags:
             tag_txt = "1×" if s_int == 1 else f"↓{s_int}"
+            tag_w = max(16.0, len(tag_txt) * 6.8 + 6.0)
             parts.append(
-                f'  <text x="{tx + 3.5:.2f}" y="{ty + 11.8:.2f}" text-anchor="start" '
-                f'font-family="{html.escape(canvas.fonts["title"])}" font-size="11.6" '
-                f'font-weight="600" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.3" '
-                f'stroke-linejoin="round" paint-order="stroke">{html.escape(tag_txt)}</text>'
+                f'  <rect x="{tx + 2.0:.2f}" y="{ty + 2.0:.2f}" width="{tag_w:.2f}" height="12.8" '
+                f'rx="1.0" fill="#0F172A" fill-opacity="0.65"/>'
+                f'  <text x="{tx + 5.0:.2f}" y="{ty + 11.4:.2f}" text-anchor="start" '
+                f'font-family="{html.escape(canvas.fonts["title"])}" font-size="11.2" '
+                f'font-weight="500" fill="#FFFFFF">{html.escape(tag_txt)}</text>'
             )
 
         anc = {
@@ -837,7 +883,7 @@ def real_image_tile(
     w: float,
     h: float,
     img_or_path: Union[np.ndarray, str, Path],
-    rx: float = 1.2,
+    rx: float = 0.6,
     border: str = "#1A1D21",
     border_width: float = 0.90,
     stacked: int = 0,
@@ -876,13 +922,14 @@ def real_image_tile(
         f'fill="none" stroke="{html.escape(border)}" stroke-width="{border_width:.2f}"/>'
     )
     if inline_tag:
-        inner_t = _format_inline_math_spans(inline_tag, sub_px=11.6, base_shift=2.8)
+        inner_t = _format_inline_math_spans(inline_tag, sub_px=11.2, base_shift=2.4)
+        tag_w = min(w - 4.0, _estimate_inline_tag_width(inline_tag, font_px=12.4))
         parts.append(
-            f'  <text x="{x + 5.5:.2f}" y="{y + 14.5:.2f}" text-anchor="start" '
-            f'font-family="{html.escape(canvas.fonts["math"])}" font-size="13.6" '
-            f'font-style="italic" font-weight="600" fill="#FFFFFF" '
-            f'stroke="#0F172A" stroke-width="2.6" stroke-linejoin="round" paint-order="stroke">'
-            f"{inner_t}</text>"
+            f'  <rect x="{x + 2.5:.2f}" y="{y + 2.5:.2f}" width="{tag_w:.2f}" height="15.0" '
+            f'rx="1.2" fill="#0F172A" fill-opacity="0.68"/>'
+            f'  <text x="{x + 6.0:.2f}" y="{y + 13.4:.2f}" text-anchor="start" '
+            f'font-family="{html.escape(canvas.fonts["math"])}" font-size="12.4" '
+            f'font-style="italic" font-weight="500" fill="#FFFFFF">{inner_t}</text>'
         )
     parts.append("</g>")
     canvas.add("\n".join(parts), layer="nodes")
@@ -949,15 +996,15 @@ def deformable_sampling_inset(
             ry_pt = cy + gx * si + gy * co
             tone = sample_tones[k % len(sample_tones)]
             if mode == "regular":
-                s = 6.2
+                s = 4.6
                 parts.append(
                     f'  <rect x="{rx_pt - s * 0.5:.2f}" y="{ry_pt - s * 0.5:.2f}" '
-                    f'width="{s:.2f}" height="{s:.2f}" fill="{tone}" stroke="#111111" stroke-width="0.85"/>'
+                    f'width="{s:.2f}" height="{s:.2f}" fill="{tone}" stroke="#14171A" stroke-width="0.65"/>'
                 )
             else:
                 parts.append(
-                    f'  <circle cx="{rx_pt:.2f}" cy="{ry_pt:.2f}" r="3.4" '
-                    f'fill="{tone}" stroke="#111111" stroke-width="0.85"/>'
+                    f'  <circle cx="{rx_pt:.2f}" cy="{ry_pt:.2f}" r="2.5" '
+                    f'fill="{tone}" stroke="#14171A" stroke-width="0.65"/>'
                 )
             k += 1
 
@@ -1002,8 +1049,8 @@ _SIMPLE_GREEK = {
     r"\otimes": "⊗", r"\pm": "±", r"\nabla": "∇", r"\partial": "∂", r"\in": "∈",
     r"\notin": "∉", r"\emptyset": "∅", r"\varnothing": "∅", r"\sim": "∼", r"\simeq": "≃",
     r"\approx": "≈", r"\equiv": "≡", r"\propto": "∝", r"\le": "≤", r"\leq": "≤",
-    r"\ge": "≥", r"\geq": "≥", r"\neq": "≠", r"\ne": "≠", r"\rightarrow": "→",
-    r"\to": "→", r"\leftarrow": "←", r"\leftrightarrow": "↔", r"\Rightarrow": "⇒",
+    r"\ge": "≥", r"\geq": "≥", r"\neq": "≠", r"\ne": "≠", r"\rightarrow": "→", r"\longrightarrow": "⟶",
+    r"\to": "→", r"\leftarrow": "←", r"\leftrightarrow": "↔", r"\Rightarrow": "⇒", r"\Longrightarrow": "⟹",
     r"\top": "⊤", r"\bot": "⊥", r"\perp": "⊥", r"\infty": "∞", r"\int": "∫",
     r"\sum": "∑", r"\prod": "∏", r"\dots": "…", r"\cdots": "⋯", r"\ldots": "…",
     r"\mathbb{R}": "ℝ", r"\mathbb{C}": "ℂ", r"\mathbb{Z}": "ℤ", r"\mathbb{N}": "ℕ",
@@ -1158,6 +1205,7 @@ __all__ = [
     "encode_png_data_uri",
     "latex_line_to_html_math",
     "load_image_rgb",
+    "load_sample_image",
     "multiscale_pool_strip",
     "perspective_image_slab",
     "real_image_tile",

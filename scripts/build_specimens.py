@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Reproducible builder for the 2 API primitive & micro-icon reference catalogs.
+"""Reproducible builder for the 2 API primitive & state-indicator reference catalogs.
 
 Generates strict-audited, 300-DPI reference sheets under
 ``../references/examples/`` documenting the exact visual appearance of the
 built-in SVG library:
-  1. ``specimen_icons.png``   -- 6x5 catalog of all 30 CV micro-icons (badge & outline)
-  2. ``specimen_tensors.png`` -- 4-row catalog of all 14 CV 3D tensor/domain primitives
-                                 plus academic ``ArchCanvas`` silhouettes & connectors
-
-Note: Aesthetic framework layout references come exclusively from real
-author-drawn top-conference/journal papers under ``references/examples/papers/``,
-never from synthetic AI-drawn framework mockups.
+  1. ``specimen_icons.png``   -- 4 academic parameter-state indicators (outline & badge)
+  2. ``specimen_tensors.png`` -- 3-row catalog of the 12 geometric ``tensors.py`` primitives,
+                                 real ``cv_ops.py`` computed visuals, and ``canvas.py``
+                                 sharp-elbow silhouettes & layout helpers
 
 Usage:
     python3 scripts/build_specimens.py
@@ -42,179 +39,66 @@ EXAMPLES_DIR = _SCRIPT_DIR.parent / "references" / "examples"
 # 1. specimen_icons.png (CVPR double, 495 pt)
 # ---------------------------------------------------------------------------
 def build_specimen_icons() -> ArchCanvas:
-    """6x5 visual API catalog of all 30 CV micro-icons (badge + outline side-by-side)."""
-    c = ArchCanvas(venue="cvpr", layout="double", height_pt=286.0)
+    """Compact 4-card catalog of the 4 academic parameter-state micro-icons."""
+    c = ArchCanvas(venue="cvpr", layout="double", height_pt=108.0, style="classic_ink")
 
-    categories: List[Tuple[str, str, str, Tuple[str, ...]]] = [
-        (
-            "Parameter State (4)",
-            "#FCF3EC",
-            "#B84A2E",
-            ("snowflake", "flame", "lock", "unlock"),
-        ),
-        (
-            "Modality Inputs (6)",
-            "#EEF4FA",
-            "#2E5B88",
-            ("image", "spectrum", "infrared", "video", "eye", "text"),
-        ),
-        (
-            "CV & Frequency Ops (10)",
-            "#F3F0FA",
-            "#6F59A8",
-            (
-                "fft",
-                "wavelet",
-                "highpass",
-                "blur_kernel",
-                "patch_grid",
-                "mask",
-                "noise",
-                "sparkles",
-                "zoom",
-                "conv",
-            ),
-        ),
-        (
-            "Tensor Flow & Math (10)",
-            "#EDF6F2",
-            "#2A857C",
-            (
-                "add",
-                "mul",
-                "concat",
-                "split",
-                "downsample",
-                "upsample",
-                "gate",
-                "norm",
-                "loop",
-                "loss",
-            ),
-        ),
-    ]
-
-    cat_lookup: Dict[str, Tuple[str, str]] = {}
-    ordered_names: List[str] = []
-    for _, bg_tint, accent_hex, names in categories:
-        for nm in names:
-            cat_lookup[nm] = (bg_tint, accent_hex)
-            ordered_names.append(nm)
-
-    assert tuple(ordered_names) == ICON_NAMES, "Icon catalog order drifted from ICON_NAMES"
-
-    # Header
     c.label(
         22,
-        28,
-        "CV Architecture Micro-Icon Library (30 Pure-SVG Icons)",
-        font_pt=9.8,
+        26,
+        "Academic Parameter-State Indicators (4 Pure-SVG Icons)",
+        font_pt=9.2,
         color="ink",
         anchor="start",
         bold=True,
     )
     c.label(
         968,
-        28,
-        "Left: badge (opt-in)  ·  Right: outline (preferred)  ·  24×24 grid",
-        font_pt=6.8,
+        26,
+        "Left: outline (default)  ·  Right: badge (opt-in)  ·  Operators use geometry/math, never web icons",
+        font_pt=6.4,
         color="muted",
         anchor="end",
     )
 
-    # Evenly spaced 4-category legend strip (crisp academic rx=6.0)
-    pill_y = 42.0
-    pill_gap = 12.0
-    pill_w = (c.w - 44.0 - 3.0 * pill_gap) / 4.0
-    for i, (cat_label, bg_tint, accent_hex, _) in enumerate(categories):
-        px = 22.0 + i * (pill_w + pill_gap)
-        c.add(
-            f'<rect x="{px:.1f}" y="{pill_y:.1f}" width="{pill_w:.1f}" height="24.0" '
-            f'rx="6.0" fill="{bg_tint}" stroke="{accent_hex}" stroke-opacity="0.45" stroke-width="1.0"/>'
-            f'<circle cx="{px + 18.0:.1f}" cy="{pill_y + 12.0:.1f}" r="3.8" fill="{accent_hex}"/>',
-            layer="containers",
-        )
-        c.label(
-            px + pill_w * 0.5 + 6.0,
-            pill_y + 16.5,
-            cat_label,
-            font_pt=6.9,
-            color="ink",
-            anchor="middle",
-            bold=True,
-        )
+    items = [
+        ("snowflake", "Frozen Weights", "#EEF6FC", "#0284C7"),
+        ("flame", "Trainable Params", "#FFF4EC", "#EA580C"),
+        ("lock", "Locked Prior", "#FEF9E8", "#D97706"),
+        ("unlock", "Fine-Tuned", "#EEF9F2", "#16A34A"),
+    ]
+    assert tuple(it[0] for it in items) == ICON_NAMES
 
-    # 6x5 grid geometry (crisp academic card corners rx=6.0)
-    cols = 6
     margin_x = 22.0
-    gap_x = 10.0
-    gap_y = 11.0
-    cell_w = (c.w - 2 * margin_x - (cols - 1) * gap_x) / cols
-    cell_h = 84.0
-    start_y = 80.0
+    gap = 14.0
+    card_w = (c.w - 2 * margin_x - 3 * gap) / 4.0
+    card_y = 44.0
+    card_h = 132.0
+    xs = c.row(margin_x, [card_w] * 4, gap=gap)
 
-    for idx, name in enumerate(ordered_names):
-        r = idx // cols
-        col = idx % cols
-        x = margin_x + col * (cell_w + gap_x)
-        y = start_y + r * (cell_h + gap_y)
-        bg_tint, accent_hex = cat_lookup[name]
-
+    for (name, desc, bg_tint, accent_hex), x in zip(items, xs):
         c.add(
-            f'<rect x="{x:.2f}" y="{y:.2f}" width="{cell_w:.2f}" height="{cell_h:.2f}" '
-            f'rx="6.0" fill="{bg_tint}" stroke="{accent_hex}" stroke-opacity="0.30" stroke-width="1.0"/>'
-            f'<rect x="{x + 12.0:.2f}" y="{y + 1.0:.2f}" width="{cell_w - 24.0:.2f}" height="2.8" '
-            f'rx="1.4" fill="{accent_hex}" fill-opacity="0.72"/>',
+            f'<rect x="{x:.2f}" y="{card_y:.2f}" width="{card_w:.2f}" height="{card_h:.2f}" '
+            f'rx="2.6" fill="{bg_tint}" stroke="{accent_hex}" stroke-opacity="0.45" stroke-width="1.0"/>',
             layer="containers",
         )
-
-        badge_sz = 30.0
-        outline_sz = 24.0
-        mid_x = x + cell_w * 0.5
-        icon_cy = y + 32.0
-
+        mid_x = x + card_w * 0.5
+        icon_cy = card_y + 44.0
         c.add(
-            f'<line x1="{mid_x:.2f}" y1="{y + 15.0:.2f}" x2="{mid_x:.2f}" y2="{y + 49.0:.2f}" '
-            f'stroke="#CBD5E1" stroke-width="0.9" stroke-linecap="round"/>',
+            f'<line x1="{mid_x:.2f}" y1="{card_y + 22.0:.2f}" x2="{mid_x:.2f}" y2="{card_y + 66.0:.2f}" '
+            f'stroke="#CBD5E1" stroke-width="0.9"/>',
             layer="containers",
         )
-        c.add(
-            render_icon(
-                name,
-                x=mid_x - 14.0 - badge_sz,
-                y=icon_cy - badge_sz * 0.5,
-                size=badge_sz,
-                variant="badge",
-            ),
-            layer="nodes",
-        )
-        c.add(
-            render_icon(
-                name,
-                x=mid_x + 14.0,
-                y=icon_cy - outline_sz * 0.5,
-                size=outline_sz,
-                variant="outline",
-            ),
-            layer="nodes",
-        )
-        c.label(
-            mid_x,
-            y + 70.0,
-            name,
-            font_pt=7.2,
-            color="ink",
-            anchor="middle",
-            bold=True,
-        )
+        c.add(render_icon(name, x=mid_x - 42.0, y=icon_cy - 13.0, size=26.0, variant="outline"), layer="nodes")
+        c.add(render_icon(name, x=mid_x + 14.0, y=icon_cy - 15.0, size=30.0, variant="badge"), layer="nodes")
+        c.label(mid_x, card_y + 94.0, name, font_pt=7.6, color="ink", bold=True)
+        c.label(mid_x, card_y + 114.0, desc, font_pt=6.4, color="muted")
 
     c.label(
         c.w * 0.5,
         c.h - 10.0,
-        "render_icon(name, x, y, size=20.0, variant='badge'|'outline')  ·  Zero external SVG assets",
-        font_pt=6.8,
+        "render_icon(name, x, y, size=16.0, variant='outline'|'badge')",
+        font_pt=6.5,
         color="muted",
-        anchor="middle",
     )
     return c
 
@@ -223,10 +107,10 @@ def build_specimen_icons() -> ArchCanvas:
 # 2. specimen_tensors.png (CVPR double, 495 pt)
 # ---------------------------------------------------------------------------
 def _showcase_card(c: ArchCanvas, x: float, y: float, w: float, h: float, title: str) -> Dict[str, Any]:
-    """Crisp academic gallery cell (rx=6.0) for specimen_tensors.png."""
+    """Crisp academic gallery cell (rx=2.4) for specimen_tensors.png."""
     c.add(
         f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
-        f'rx="6.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.0"/>',
+        f'rx="2.4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.0"/>',
         layer="containers",
     )
     c.label(x + 11.0, y + 20.0, title, font_pt=6.8, color="ink", anchor="start", bold=True)
@@ -234,13 +118,13 @@ def _showcase_card(c: ArchCanvas, x: float, y: float, w: float, h: float, title:
 
 
 def build_specimen_tensors() -> ArchCanvas:
-    """4-row API catalog of all 14 tensors.py primitives + canvas.py academic silhouettes."""
-    c = ArchCanvas(venue="cvpr", layout="double", height_pt=382.0)
+    """3-row API catalog of the 12 geometric tensors.py primitives, real cv_ops signals & sharp silhouettes."""
+    c = ArchCanvas(venue="cvpr", layout="double", height_pt=302.0, style="classic_ink")
 
     c.label(
         20,
         28,
-        "CV 3D Tensor, Domain & Silhouette Primitives (14 Tensors + Shapes)",
+        "CV Geometric Tensors, Real cv_ops Signals & Sharp-Elbow Silhouettes",
         font_pt=8.9,
         color="ink",
         anchor="start",
@@ -249,7 +133,7 @@ def build_specimen_tensors() -> ArchCanvas:
     c.label(
         970,
         28,
-        "tensors.py & canvas.py · Anchor API",
+        "tensors.py · cv_ops.py · canvas.py",
         font_pt=6.7,
         color="muted",
         anchor="end",
@@ -259,15 +143,15 @@ def build_specimen_tensors() -> ArchCanvas:
     r1_y, r1_h = 44.0, 170.0
 
     # 1. cuboid_3d
-    _showcase_card(c, 20, r1_y, 130, r1_h, "1. cuboid_3d")
+    _showcase_card(c, 20, r1_y, 134, r1_h, "1. cuboid_3d")
     T.cuboid_3d(c, 36, r1_y + 52, 24, 80, depth=14, color="sky", label="F_s", dims="H×W×C")
-    T.cuboid_3d(c, 88, r1_y + 68, 28, 64, depth=17, color="peach", label="F_d", dims="C_{out}")
+    T.cuboid_3d(c, 90, r1_y + 68, 28, 64, depth=17, color="peach", label="F_d", dims="C_{out}")
 
     # 2. feature_stack
-    _showcase_card(c, 162, r1_y, 134, r1_h, "2. feature_stack")
+    _showcase_card(c, 166, r1_y, 136, r1_h, "2. feature_stack")
     T.feature_stack(
         c,
-        190,
+        196,
         r1_y + 68,
         54,
         70,
@@ -279,59 +163,53 @@ def build_specimen_tensors() -> ArchCanvas:
         dims="H×W×B",
     )
 
-    # 3. unet_pyramid (encoder -> decoder + horizontal skips)
-    _showcase_card(c, 308, r1_y, 280, r1_h, "3. unet_pyramid (enc + dec + skips)")
-    enc = T.unet_pyramid(c, 324, r1_y + 78, stages=3, mode="encoder", base_w=14, base_h=78, color="sky", gap=11, depth=9)
-    dec = T.unet_pyramid(c, 470, r1_y + 78, stages=3, mode="decoder", base_w=14, base_h=78, color="peach", gap=11, depth=9)
-    c.arrow([enc["right"], dec["left"]], color="muted", stroke_width=1.4)
+    # 3. unet_pyramid (encoder -> decoder + sharp orthogonal skips)
+    _showcase_card(c, 314, r1_y, 286, r1_h, "3. unet_pyramid (enc + dec + skips)")
+    enc = T.unet_pyramid(c, 330, r1_y + 78, stages=3, mode="encoder", base_w=14, base_h=78, color="sky", gap=11, depth=9)
+    dec = T.unet_pyramid(c, 478, r1_y + 78, stages=3, mode="decoder", base_w=14, base_h=78, color="peach", gap=11, depth=9)
+    c.arrow([enc["right"], dec["left"]], color="muted", stroke_width=1.25)
     e0, e1 = enc["stage_anchors"][0], enc["stage_anchors"][1]
     d2, d1 = dec["stage_anchors"][2], dec["stage_anchors"][1]
     c.arrow(
         [e0["top"], (e0["top"][0], r1_y + 46), (d2["top"][0], r1_y + 46), d2["top"]],
         color="accent",
-        stroke_width=1.3,
+        stroke_width=1.15,
         dashed=True,
         label="Skip 1",
         label_offset=(0, -5),
         label_pt=6.2,
     )
-    c.arrow([e1["top"], (e1["top"][0], r1_y + 62), (d1["top"][0], r1_y + 62), d1["top"]], color="muted", stroke_width=1.2, dashed=True)
+    c.arrow([e1["top"], (e1["top"][0], r1_y + 62), (d1["top"][0], r1_y + 62), d1["top"]], color="muted", stroke_width=1.1, dashed=True)
 
-    # 4. freq_spectrum_card (fft / wavelet / highpass)
-    _showcase_card(c, 600, r1_y, 218, r1_h, "4. freq_spectrum_card")
-    T.freq_spectrum_card(c, 614, r1_y + 56, 56, 56, mode="fft", label="FFT")
-    T.freq_spectrum_card(c, 681, r1_y + 56, 56, 56, mode="wavelet", label="DWT")
-    T.freq_spectrum_card(c, 748, r1_y + 56, 56, 56, mode="highpass", label="HighPass")
+    # 4. channel_weights
+    _showcase_card(c, 612, r1_y, 146, r1_h, "4. channel_weights")
+    T.channel_weights(c, 638, r1_y + 50, 22, 80, bars=6, color="accent", vertical=True, label="w_c")
+    T.channel_weights(c, 682, r1_y + 50, 48, 80, bars=6, color="accent2", vertical=True, label="SE")
 
-    # 5. channel_weights
-    _showcase_card(c, 830, r1_y, 140, r1_h, "5. channel_weights")
-    T.channel_weights(c, 855, r1_y + 50, 22, 80, bars=6, color="accent", vertical=True, label="w_c")
-    T.channel_weights(c, 895, r1_y + 50, 48, 80, bars=6, color="accent2", vertical=True, label="SE")
+    # 5. grid_cube_3d
+    _showcase_card(c, 770, r1_y, 200, r1_h, "5. grid_cube_3d")
+    T.grid_cube_3d(c, 792, r1_y + 62, w=48, h=48, depth=16, rows=3, cols=3, slices=3, palette=("sky", "mint", "lavender"), dims="H×W×C")
+    T.grid_cube_3d(c, 884, r1_y + 62, w=48, h=48, depth=14, rows=4, cols=4, slices=2, palette=("peach", "butter"), dims="Window")
 
     # ---------------- Row 2 (y=224..394, h=170) ----------------
     r2_y, r2_h = 224.0, 170.0
 
-    # 6. blur_kernel_card (mtf / pixel_shuffle)
-    _showcase_card(c, 20, r2_y, 148, r2_h, "6. blur_kernel_card")
-    T.blur_kernel_card(c, 34, r2_y + 54, size=52, mode="mtf", label="MTF PSF")
-    T.blur_kernel_card(c, 102, r2_y + 54, size=52, mode="pixel_shuffle", label="PS ×2")
+    # 6–7. patch_grid & masked_grid
+    _showcase_card(c, 20, r2_y, 180, r2_h, "6–7. patch & masked")
+    T.patch_grid(c, 35, r2_y + 48, size=66, rows=4, cols=4, highlight=[(1, 1), (1, 2), (2, 1), (2, 2)], color="sky")
+    c.label(68, r2_y + 134, "patch_grid", font_pt=6.6, color="ink", bold=True)
+    T.masked_grid(c, 118, r2_y + 48, size=66, rows=4, cols=4, mask_indices=[(0, 1), (0, 2), (1, 3), (2, 0), (2, 2), (3, 1)], color="mint")
+    c.label(151, r2_y + 134, "masked_grid", font_pt=6.6, color="ink", bold=True)
 
-    # 7 & 8. patch_grid & masked_grid
-    _showcase_card(c, 180, r2_y, 178, r2_h, "7–8. patch & masked")
-    T.patch_grid(c, 195, r2_y + 48, size=66, rows=4, cols=4, highlight=[(1, 1), (1, 2), (2, 1), (2, 2)], color="sky")
-    c.label(228, r2_y + 132, "patch_grid", font_pt=6.6, color="ink", bold=True)
-    T.masked_grid(c, 277, r2_y + 48, size=66, rows=4, cols=4, mask_indices=[(0, 1), (0, 2), (1, 3), (2, 0), (2, 2), (3, 1)], color="mint")
-    c.label(310, r2_y + 132, "masked_grid", font_pt=6.6, color="ink", bold=True)
+    # 8. token_strip
+    _showcase_card(c, 212, r2_y, 146, r2_h, "8. token_strip")
+    T.token_strip(c, 228, r2_y + 68, count=6, cell_w=13, cell_h=34, cls_token=True, label="[CLS] + 6 Tokens")
 
-    # 9. token_strip
-    _showcase_card(c, 370, r2_y, 142, r2_h, "9. token_strip")
-    T.token_strip(c, 384, r2_y + 68, count=6, cell_w=13, cell_h=34, cls_token=True, label="[CLS] + 6 Tokens")
-
-    # 10. isometric_grid
-    _showcase_card(c, 524, r2_y, 146, r2_h, "10. isometric_grid")
+    # 9. isometric_grid
+    _showcase_card(c, 370, r2_y, 152, r2_h, "9. isometric_grid")
     T.isometric_grid(
         c,
-        546,
+        396,
         r2_y + 70,
         rows=4,
         cols=4,
@@ -341,135 +219,68 @@ def build_specimen_tensors() -> ArchCanvas:
         label="Spatial Plane",
     )
 
-    # 11. attention_matrix (diagonal & causal)
-    _showcase_card(c, 682, r2_y, 160, r2_h, "11. attention_matrix")
-    T.attention_matrix(c, 696, r2_y + 52, size=58, n=5, mode="diagonal", color="accent", label="Diag")
-    T.attention_matrix(c, 770, r2_y + 52, size=58, n=5, mode="causal", color="accent2", label="Causal")
+    # 10. attention_matrix
+    _showcase_card(c, 534, r2_y, 166, r2_h, "10. attention_matrix")
+    T.attention_matrix(c, 550, r2_y + 52, size=58, n=5, mode="diagonal", color="accent", label="Diag")
+    T.attention_matrix(c, 626, r2_y + 52, size=58, n=5, mode="causal", color="accent2", label="Causal")
 
-    # 12. noise_map
-    _showcase_card(c, 854, r2_y, 116, r2_h, "12. noise_map")
-    T.noise_map(c, 880, r2_y + 50, w=64, h=64, seed=42, intensity=0.9, label="x_T")
+    # 11. image_card (real bundled domain tiles, zero synthetic clipart)
+    _showcase_card(c, 712, r2_y, 258, r2_h, "11. image_card (Real Assets)")
+    T.image_card(c, 730, r2_y + 52, 54, 54, proxy="pan", caption="PAN")
+    T.image_card(c, 804, r2_y + 52, 54, 54, proxy="lrms", stacked=3, caption="LRMS")
+    T.image_card(c, 892, r2_y + 52, 54, 54, proxy="ir", caption="IR")
 
-    # ---------------- Row 3 (y=404..574, h=170): Real Computed cv_ops Visuals + grid_cube_3d ----------------
-    r3_y, r3_h = 404.0, 170.0
-    scene = CV.synthesize_test_scene(112, seed=7)
+    # ---------------- Row 3 (y=404..590, h=186): Real cv_ops + zoom_callout + Silhouettes ----------------
+    r3_y, r3_h = 404.0, 186.0
+    scene = CV.load_sample_image("remote_urban", size=(112, 112))
     mods = CV.derive_pan_lrms_hrms(scene, ratio=4)
     fft_img = CV.compute_fft_spectrum(scene, cmap="viridis")
     dwt_img = CV.compute_wavelet_subbands(scene)["composite"]
     hp_img = CV.compute_highpass_residual(scene, mode="edge_dark")
 
-    # 13a. cv_ops Real Computed CV Signals & 3D Sheared / Spectral Slabs (Preferred over vector proxies)
-    _showcase_card(c, 20, r3_y, 646, r3_h, "13a. cv_ops Real Computed Signals, Spectral Slabs & Mechanism Insets")
-    CV.perspective_image_slab(c, 38, r3_y + 52, 54, 54, mods["pan"], shear_y=-0.16, slices=1, label="3D PAN")
-    CV.spectral_slab(c, 118, r3_y + 54, 52, 52, mods["lrms"], slices=4, label="Spectral")
-    CV.real_image_tile(c, 214, r3_y + 50, 56, 56, fft_img, label="Real FFT")
-    CV.real_image_tile(c, 294, r3_y + 50, 56, 56, dwt_img, label="Haar DWT")
-    CV.real_image_tile(c, 374, r3_y + 50, 56, 56, hp_img, inline_tag="x_H", label="Residual")
-    CV.deformable_sampling_inset(c, 454, r3_y + 50, 56, 56, mods["lms"], mode="rotated")
-    c.label(482, r3_y + 121, "Deform 3×3", font_pt=6.4, color="ink", bold=True)
-    CV.render_numbered_patch_grid(c, 534, r3_y + 50, 56, 56, scene, rows=4, cols=4, label="Patches", math_caption=False)
-    c.op_pill(608, r3_y + 46, "LN", role="lavender", w=20, h=64, stroke="#14171A", font_pt=6.4)
-    c.op_pill(631, r3_y + 46, "Conv", role="mint", w=20, h=64, stroke="#14171A", font_pt=6.4)
-    c.label(
-        343,
-        r3_y + 154,
-        "Compute real FFT/DWT/residuals/slabs via cv_ops.py",
-        font_pt=6.3,
-        color="muted",
-        anchor="middle",
-    )
+    # 12a. cv_ops Real Computed Signals
+    _showcase_card(c, 20, r3_y, 526, r3_h, "12a. cv_ops Real Computed Signals & Mechanism Insets")
+    CV.perspective_image_slab(c, 34, r3_y + 56, 52, 52, mods["pan"], shear_y=-0.16, slices=1, label="3D PAN")
+    CV.spectral_slab(c, 110, r3_y + 58, 50, 50, mods["lrms"], slices=4, label="Spectral")
+    CV.real_image_tile(c, 194, r3_y + 54, 52, 52, fft_img, label="Real FFT")
+    CV.real_image_tile(c, 260, r3_y + 54, 52, 52, dwt_img, label="Haar DWT")
+    CV.real_image_tile(c, 326, r3_y + 54, 52, 52, hp_img, inline_tag="x_H", label="Residual")
+    CV.deformable_sampling_inset(c, 392, r3_y + 54, 52, 52, mods["lms"], mode="rotated")
+    c.label(418, r3_y + 123, "Deform 3×3", font_pt=6.4, color="ink", bold=True)
+    CV.render_numbered_patch_grid(c, 458, r3_y + 54, 52, 52, scene, rows=4, cols=4, label="Patches", math_caption=False)
+    c.label(283, r3_y + 162, "Real domain crops + FFT/DWT/high-pass via cv_ops.py", font_pt=6.3, color="muted")
 
-    # 14. grid_cube_3d (LGTEUN / ScaleFormer 3D Rubik-style partitioned channel/window cube)
-    _showcase_card(c, 678, r3_y, 292, r3_h, "14. grid_cube_3d (3D Rubik Tensor)")
-    T.grid_cube_3d(
-        c,
-        712,
-        r3_y + 62,
-        w=54,
-        h=54,
-        depth=20,
-        rows=3,
-        cols=3,
-        slices=3,
-        palette=("sky", "mint", "lavender"),
-        dims="H×W×C",
-    )
-    T.grid_cube_3d(
-        c,
-        838,
-        r3_y + 62,
-        w=54,
-        h=54,
-        depth=18,
-        rows=4,
-        cols=4,
-        slices=2,
-        palette=("peach", "butter"),
-        dims="Window",
-    )
-
-    # ---------------- Row 4 (y=584..754, h=170): zoom_callout + Academic Silhouettes ----------------
-    r4_y, r4_h = 584.0, 170.0
-
-    # 13b. zoom_callout live demo
-    _showcase_card(c, 20, r4_y, 356, r4_h, "13b. zoom_callout (Projection Cone)")
-    m_in = c.module_box(38, r4_y + 34, 68, 30, "Input", role="sky", font_pt=6.6)
-    m_core = c.module_box(144, r4_y + 32, 98, 34, "Fusion Core", role="peach", hero=True, font_pt=6.8)
-    m_out = c.module_box(280, r4_y + 34, 74, 30, "Output", role="mint", font_pt=6.6)
-    c.arrow([m_in["right"], m_core["left"]], stroke_width=1.4)
-    c.arrow([m_core["right"], m_out["left"]], stroke_width=1.4)
-
-    zoom_box = c.stage_group(
-        38,
-        r4_y + 98,
-        316,
-        60,
-        title="Expanded Block Internals",
-        fill="#FFFFFF",
-        stroke="accent",
-        dashed=True,
-        rx=6.0,
-        title_pt=6.5,
-        fill_opacity=0.95,
-    )
-    T.zoom_callout(c, m_core, zoom_box, color="accent", fill_cone=True, opacity=0.14)
-    z1 = c.module_box(54, r4_y + 124, 68, 26, "DWConv", role="sky", font_pt=6.5)
-    z2 = c.module_box(144, r4_y + 124, 72, 26, "Attn Gate", role="lavender", font_pt=6.5)
-    z_op = c.op_node(246, r4_y + 137, "+", r=8.5, color="accent")
-    z3 = c.module_box(276, r4_y + 124, 60, 26, "Proj", role="peach", font_pt=6.5)
-    c.arrow([z1["right"], z2["left"]], stroke_width=1.3)
-    c.arrow([z2["right"], z_op["left"]], stroke_width=1.3)
-    c.arrow([z_op["right"], z3["left"]], stroke_width=1.3)
-
-    # Academic Silhouettes & Connectors (canvas.py De-AI calibration showcase)
-    _showcase_card(c, 388, r4_y, 582, r4_h, "ArchCanvas Academic Silhouettes & Connector Styles (canvas.py)")
-    tr_enc = c.trapezoid_box(408, r4_y + 42, 76, 54, direction="right", label="Enc.", role="sky", font_pt=7.0)
-    bow = c.bowtie_box(516, r4_y + 40, 86, 58, label="UNet\nPrior", role="peach", status="frozen", font_pt=6.9)
-    tr_dec = c.trapezoid_box(634, r4_y + 42, 76, 54, direction="left", label="Dec.", role="mint", font_pt=7.0)
-    wc = c.module_box(742, r4_y + 46, 94, 46, "White Card\n(ARNet)", role="sky", white_card=True, status="trainable", font_pt=6.8)
-    dim = c.module_box(862, r4_y + 46, 88, 46, "Baseline\n(α=0.38)", role="mist", opacity=0.38, font_pt=6.8)
-
+    # 12b + 12c. zoom_callout + sharp ArchCanvas silhouettes & layout helpers
+    _showcase_card(c, 558, r3_y, 412, r3_h, "12b. zoom_callout + Sharp Silhouettes & Connectors")
+    tr_enc = c.trapezoid_box(576, r3_y + 38, 66, 44, direction="right", label="Enc.", role="sky", font_pt=6.8)
+    bow = c.bowtie_box(666, r3_y + 36, 78, 48, label="UNet\nPrior", role="peach", status="frozen", font_pt=6.6)
+    tr_dec = c.trapezoid_box(768, r3_y + 38, 66, 44, direction="left", label="Dec.", role="mint", font_pt=6.8)
+    stk = c.layer_stack(858, r3_y + 32, [("LN", "lavender"), ("SiLU", "mint"), ("Conv", "sky")], strip_w=19, strip_h=54, spine=True)
     c.arrow([tr_enc["right"], bow["left"]], style="flow")
     c.arrow([bow["right"], tr_dec["left"]], style="flow")
-    c.arrow([tr_dec["right"], wc["left"]], style="flow")
-    c.arrow([wc["right"], dim["left"]], style="flow")
+    c.arrow([tr_dec["right"], stk["left"]], style="flow")
 
-    # Bottom row of connector styles + junction_dot & op_node("-") inside the silhouette card
-    y_arr = r4_y + 136
-    c.arrow([(408, y_arr), (510, y_arr)], style="skip_thick", label="skip_thick", label_offset=(0, -9), label_pt=6.3)
-    c.arrow([(536, y_arr), (636, y_arr)], style="gradient", label="gradient", label_offset=(0, -8), label_pt=6.3)
-    c.arrow([(662, y_arr), (766, y_arr)], style="init", label="init", label_offset=(0, -8), label_pt=6.3)
-    # T-junction branch dot + minus operator ⊖
-    c.arrow([(792, y_arr), (898, y_arr)], style="flow", label="junction_dot & ⊖", label_offset=(22, -13), label_pt=6.2)
-    c.junction_dot(836, y_arr, r=2.6)
-    c.arrow([(836, y_arr), (836, y_arr + 20)], style="flow")
-    c.op_node(916, y_arr, "-", r=9.5)
+    z1 = c.op_pill(604, r3_y + 112, "DWConv", role="sky", w=20, h=54, font_pt=6.0)
+    z2 = c.op_pill(634, r3_y + 112, "Gate", role="lavender", w=20, h=54, font_pt=6.0)
+    z_op = c.op_node(680, r3_y + 139, "+", r=8.0, color="accent")
+    z3 = c.op_pill(712, r3_y + 112, "Proj", role="peach", w=20, h=54, font_pt=6.0)
+    z_box = c.stage_group(*c.fit_group_bbox([z1, z2, z_op, z3], pad=(12, 16, 12, 8)), title="Zoom-In", fill="#FFFFFF", stroke="accent", dashed=True, title_pt=6.0)
+    T.zoom_callout(c, bow, z_box, color="accent", fill_cone=True, opacity=0.14)
+    c.arrow([z2["right"], z_op["left"]], style="flow")
+    c.arrow([z_op["right"], z3["left"]], style="flow")
+
+    # Connector samples on bottom-right
+    c.arrow([(782, r3_y + 122), (866, r3_y + 122)], style="skip_thick", label="skip_thick", label_offset=(0, -8), label_pt=6.0)
+    c.arrow([(782, r3_y + 150), (866, r3_y + 150)], style="gradient", label="gradient", label_offset=(0, -8), label_pt=6.0)
+    c.ortho_connect((890, r3_y + 122), (938, r3_y + 152), via="hvh", style="flow")
+    c.junction_dot(890, r3_y + 122, r=2.4)
+    c.op_node(948, r3_y + 152, "-", r=8.5)
 
     return c
 
 
 # ---------------------------------------------------------------------------
-# Registry & Runner (API primitive & icon reference catalogs ONLY)
+# Registry & Runner
 # ---------------------------------------------------------------------------
 SPECIMENS: List[Tuple[str, str, str, Callable[[], ArchCanvas]]] = [
     ("specimen_icons", "cvpr", "double", build_specimen_icons),

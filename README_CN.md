@@ -8,11 +8,11 @@
 
 ---
 
-## 核心设计理念（彻底去除 AI 质感）
+## 核心设计理念（v3：首遍即出高质量顶会图）
 
-1. **参考图绝对优先（会议参数仅锁物理宽度 `pt`）**：不再把会议与固定莫兰迪网页卡片绑死。动笔前先读取目标参考图（用户给定参考图，或 [`PAPERS_GALLERY.md`](./references/examples/PAPERS_GALLERY.md) 中的 84 篇实拍顶会原图），克隆其**描边风格**（如 `FDMamba`/`PAN-Crafter` 的 `0.5pt` 利落细黑描边、`S2BNet` 的彩边微阴影悬浮标题签、`ARNet` 的白底彩框或 `ScaleFormer` 的无框胶囊）、**衬线/无衬线字体**、**容器层级**与**跨模块同色索引**。
-2. **完全开放全栈 Python 生态（`cv_ops.py` + `numpy`/`cv2`/`PIL`/`matplotlib`/原生 SVG）**：解除“仅限标准库预制积木”的束缚。使用 `scripts/cv_ops.py` 直接从真实图像实时计算 **2D FFT 对数幅度谱**、**2D Haar 小波 `LL/LH/HL/HH` 子带图**、**高频残差/Sobel 细节图**、**伪彩色激活图**、**3D 透视斜切多波段图像片（`perspective_image_slab`）**、**编号遥感补丁网格**、**可变形卷积采样核微缩图**，并通过 `rich_math` 渲染带分式、顶标（`\bar{A}`, `\hat{x}_H`）与多行排版的真矢量公式。
-3. **真正的 CV 紧凑张量视觉语法**：通过 `layer_stack` 将连续算子（如 `[LayerNorm | SiLU | Conv 3×3]`）绘制为紧贴排布的紧凑层条组（**中间零碎箭头**），彻底告别 Mermaid 流程图感；`render_and_audit.py` 仅严守真实印刷硬指标（精确 `pt` 宽度、单页 PDF、字号下限、零越界），完全放行细黑描边、双层功能分区虚线框与多分支色彩呼应。
+1. **80/20 底座分工（锁死排版物理，放开核心机制手绘）**：`ArchCanvas` 仅负责锁定 20% 印刷硬约束（精确 `pt` 宽度、`rx=2.2–2.8` 学术细线直角、`corner_r=0.0` 锐利 `90°` 折线、`row`/`col`/`ortho_connect` 与自底向上 `fit_group_bbox`），**严禁用通用 `module_box` 拼装核心创新模块**——每张 `Fig. 2` 必须使用原生 SVG `<path>`/`<polygon>` + `cv_ops.py` 真实特征计算 + `rich_math` 手写论文特有的数学机制图。
+2. **真实样本图像与全栈信号计算（`cv_ops.py` + `numpy`/`cv2`）**：在 `references/assets/` 内置真实遥感与自然图像样本，彻底淘汰矢量假图与卡通图标（仅保留 4 个学术参数状态符号），直接计算 **2D FFT 频谱**、**2D Haar 小波子带**、**高频残差** 与 **3D 透视图像切片**。
+3. **强制双阶段闭环与几何碰撞审计（`v1_draft` → 独立审稿 → `v2_final`）**：严禁首遍草稿直接交付；生成 `v1_draft.png` 后强制对照 [`PAPERS_GALLERY.md`](./references/examples/PAPERS_GALLERY.md) 真图做对抗式挑刺并精修为 `v2_final`，同时 `render_and_audit.py` 自动拦截盒内文字溢出、节点重叠、空洞虚线框、画布大面积留白与大圆角卡片。
 
 ---
 

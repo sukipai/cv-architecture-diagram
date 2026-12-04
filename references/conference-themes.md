@@ -42,19 +42,19 @@ c = ArchCanvas(
 
 ### Preset 1: `"classic_ink"` — Crisp Fine Dark Borders + Serif Typography
 - **Matches Real Papers:** `FDMamba` (IEEE TGRS 2026), `PAN-Crafter` (ICCV 2025), `DDIF` (InfoFusion 2024), `WFANet` (AAAI 2025).
-- **Visual DNA:** Crisp `1.05` SVG unit (`~0.52 pt`) dark charcoal/black (`#14171A`) borders on every pastel pill (`stroke_mode="ink"`), tighter Illustrator corners (`module_rx=3.6`), and `Times New Roman` / `STIXGeneral` serif labels across both headings and modules. Eliminates washed-out web-card softness immediately.
+- **Visual DNA:** Crisp `1.00` SVG unit (`0.50 pt`) dark charcoal/black (`#14171A`) borders on every pastel pill (`stroke_mode="ink"`), tight Illustrator corners (`module_rx=2.4`), `shadow_enabled=False`, and `Times New Roman` / `STIXGeneral` serif labels across headings and modules.
 
-### Preset 2: `"tinted_crisp"` — Saturated Tone-on-Tone Borders + Subtle Elevation
+### Preset 2: `"tinted_crisp"` — Saturated Tone-on-Tone Borders + Flat Print Contrast
 - **Matches Real Papers:** `S2BNet` (SDMSPan Lab), `OTFM` (ICCV 2025), `QuatPanNet` (ICCV 2025), `GSPan`.
-- **Visual DNA:** Distinct colored strokes (`1.20` width, e.g., `#C93B4B` crimson on blush `#FBE5EA`, `#3A72B8` royal blue on `#E4EFFC`), subtle card drop-shadow (`shadow_enabled=True`), `module_rx=4.8`, serif typography (switchable via `font_mode="sans"`), ideal with `c.tabbed_group(..., tab_style="floating_pill")`.
+- **Visual DNA:** Distinct colored strokes (`1.15` width, e.g., `#C93B4B` crimson on blush `#FBE5EA`, `#3A72B8` royal blue on `#E4EFFC`), flat print clarity (`shadow_enabled=False`), `module_rx=3.0`, serif typography (switchable via `font_mode="sans"`), ideal with `c.tabbed_group(..., tab_style="floating_pill")`.
 
 ### Preset 3: `"white_card"` — Crisp White Enclosures + Semantic Colored Outlines
 - **Matches Real Papers:** `ARNet` (CVPR 2025), `TOP` (2026), `PanBase` (KAIST VICLab).
-- **Visual DNA:** `#FFFFFF` module cards outlined in semantic coral/sky/teal (`1.35` stroke width) with delicate shadow and high whitespace clarity.
+- **Visual DNA:** `#FFFFFF` module cards outlined in semantic coral/sky/teal (`1.25` stroke width, `module_rx=2.6`, `shadow_enabled=False`) with high whitespace clarity.
 
 ### Preset 4: `"soft_pill"` — Borderless Pastel Capsules + Thin Dashed Groups
 - **Matches Real Papers:** `ScaleFormer` (CVPR 2026), `Pan-Mamba` (InfoFusion 2025), `MMMamba`.
-- **Visual DNA:** Zero-stroke pastel vertical pills (`stroke_mode="none"`, `module_rx=5.5`) grouped inside crisp dashed frames with inline crimson `×N` multipliers.
+- **Visual DNA:** Zero-stroke pastel vertical pills (`stroke_mode="none"`, `module_rx=3.8`) grouped inside crisp dashed frames with inline crimson `×N` multipliers.
 
 ---
 
@@ -67,6 +67,6 @@ c = ArchCanvas(
 
 ## 4. Typography, Font Weights & Arrow Proportions
 
-- **`SERIF_FONTS` Is the Global Default (`font_mode="serif"`):** `'Times New Roman', 'STIXGeneral', Georgia, serif` with light academic font weights (`400` regular / `500` hero) and slender swallowtail arrows (`marker_size=5.6`, `stroke_width=1.08`) is enabled by default across **all 4 `STYLE_PRESETS` and all 8 venue baselines**, eliminating Figma/SaaS kanban heaviness.
+- **`SERIF_FONTS` Is the Global Default (`font_mode="serif"`):** `'Times New Roman', 'STIXGeneral', Georgia, serif` with light academic font weights (`400` regular / `500` hero), sharp `90°` orthogonal arrows (`corner_r=0.0`), and slender swallowtail markers (`marker_size=5.0`, `stroke_width=1.08`) is enabled by default across **all 4 `STYLE_PRESETS` and all 8 venue baselines**, eliminating Figma/SaaS kanban heaviness.
 - **`font_mode="sans"` (`SANS_FONTS`, Explicit Opt-In Only):** Pass `font_mode="sans"` only when explicitly cloning a sans-serif reference paper.
 - **Print Font Floor:** Keep text `>= 5.5 pt` (`>= 11.0` SVG units; `6.5–8.2 pt` / `13–16.4` SVG units recommended for module labels). Use `cv_ops.rich_math(...)` or `c.math_label(...)` for equations and subscripts—never leave raw LaTeX or bare underscores (`C_ms`, `\frac{`) in `<text>`.

@@ -1,7 +1,8 @@
-"""CV 3D tensor, frequency, spectral, and operator primitives for ArchCanvas.
+"""CV 3D tensor, spatial-spectral, and projection primitives for ArchCanvas.
 
-All 14 primitives use Python 3.9+ stdlib only and depend strictly on the locked
-ArchCanvas & themes Shared Interface Contract:
+All 12 geometric & real-image primitives depend strictly on the locked
+ArchCanvas & themes Shared Interface Contract (and ``cv_ops`` for real image
+embedding in ``image_card``):
     - canvas.theme, canvas.fonts, canvas.defs, canvas.add(svg, layer=...)
     - canvas.resolve_color(token_or_hex), canvas.resolve_stroke(token_or_hex)
     - themes.shade_hex(hex_color, factor)
@@ -17,7 +18,6 @@ import html
 import itertools
 import math
 import mimetypes
-import random
 import re
 from pathlib import Path
 from typing import Any, Sequence
@@ -242,12 +242,10 @@ def cuboid_3d(
     op_attr = f' opacity="{_f(opacity)}"' if opacity < 0.999 else ""
     parts = [
         f"<g{op_attr}>",
-        f'  <polygon points="{top_pts}" fill="{top_fill}" stroke="{edge}" stroke-width="0.9" stroke-linejoin="round"/>',
-        f'  <polygon points="{side_pts}" fill="{side_fill}" stroke="{edge}" stroke-width="0.9" stroke-linejoin="round"/>',
-        f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" rx="1.5" '
+        f'  <polygon points="{top_pts}" fill="{top_fill}" stroke="{edge}" stroke-width="0.9" stroke-linejoin="miter"/>',
+        f'  <polygon points="{side_pts}" fill="{side_fill}" stroke="{edge}" stroke-width="0.9" stroke-linejoin="miter"/>',
+        f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" rx="0.4" '
         f'fill="{front_fill}" stroke="{edge}" stroke-width="0.95"/>',
-        f'  <line x1="{_f(x + 1.0)}" y1="{_f(y + 0.8)}" x2="{_f(x + w - 1.0)}" y2="{_f(y + 0.8)}" '
-        f'stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="0.9"/>',
         "</g>",
     ]
     canvas.add("\n".join(parts), layer="nodes")
@@ -346,14 +344,10 @@ def feature_stack(
             s_edge = base_edge
         slice_op = 0.96 if i == 0 else max(0.76, 0.94 - 0.045 * i)
         parts.append(
-            f'  <rect x="{_f(sx)}" y="{_f(sy)}" width="{_f(w)}" height="{_f(h)}" rx="5.0" '
+            f'  <rect x="{_f(sx)}" y="{_f(sy)}" width="{_f(w)}" height="{_f(h)}" rx="1.2" '
             f'fill="{s_fill}" fill-opacity="{_f(slice_op)}" stroke="{s_edge}" stroke-width="1.0"/>'
         )
 
-    parts.append(
-        f'  <line x1="{_f(x + 5.0)}" y1="{_f(y + 1.5)}" x2="{_f(x + w - 5.0)}" y2="{_f(y + 1.5)}" '
-        f'stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.1" stroke-linecap="round"/>'
-    )
     parts.append("</g>")
     canvas.add("\n".join(parts), layer="nodes")
 
@@ -486,173 +480,7 @@ def unet_pyramid(
 
 
 # ---------------------------------------------------------------------------
-# 4. freq_spectrum_card
-# ---------------------------------------------------------------------------
-def freq_spectrum_card(
-    canvas: Any,
-    x: float,
-    y: float,
-    w: float,
-    h: float,
-    mode: str = "fft",
-    label: str | None = None,
-    color: str | None = None,
-) -> dict[str, Any]:
-    """Crisp vector 2D FFT amplitude spectrum, DWT 4-quadrant, or high-pass edge card."""
-    if mode not in ("fft", "wavelet", "highpass"):
-        raise ValueError(f"freq_spectrum_card mode must be 'fft', 'wavelet', or 'highpass', got {mode!r}")
-
-    rx = min(6.5, min(w, h) * 0.14)
-    clip_id = _uid("freq_clip")
-    _add_def(
-        canvas,
-        clip_id,
-        f'<clipPath id="{clip_id}"><rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" rx="{_f(rx)}"/></clipPath>',
-    )
-
-    cx, cy = x + w / 2.0, y + h / 2.0
-    parts: list[str] = [f'<g clip-path="url(#{clip_id})">']
-
-    if mode == "fft":
-        grad_id = _uid("fft_bg")
-        glow_id = _uid("fft_glow")
-        _add_def(
-            canvas,
-            grad_id,
-            f'<radialGradient id="{grad_id}" cx="50%" cy="50%" r="72%">'
-            f'<stop offset="0%" stop-color="#312E81"/>'
-            f'<stop offset="55%" stop-color="#1E293B"/>'
-            f'<stop offset="100%" stop-color="#0F172A"/>'
-            f"</radialGradient>",
-        )
-        _add_def(
-            canvas,
-            glow_id,
-            f'<radialGradient id="{glow_id}" cx="50%" cy="50%" r="50%">'
-            f'<stop offset="0%" stop-color="#FEF08A" stop-opacity="1.0"/>'
-            f'<stop offset="28%" stop-color="#38BDF8" stop-opacity="0.88"/>'
-            f'<stop offset="65%" stop-color="#6366F1" stop-opacity="0.38"/>'
-            f'<stop offset="100%" stop-color="#312E81" stop-opacity="0.0"/>'
-            f"</radialGradient>",
-        )
-        r_glow = min(w, h) * 0.44
-        r_ring = min(w, h) * 0.30
-        parts.append(f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" fill="url(#{grad_id})"/>')
-        parts.append(
-            f'  <line x1="{_f(x + 3)}" y1="{_f(cy)}" x2="{_f(x + w - 3)}" y2="{_f(cy)}" '
-            f'stroke="#93C5FD" stroke-opacity="0.45" stroke-width="1.1"/>'
-        )
-        parts.append(
-            f'  <line x1="{_f(cx)}" y1="{_f(y + 3)}" x2="{_f(cx)}" y2="{_f(y + h - 3)}" '
-            f'stroke="#93C5FD" stroke-opacity="0.45" stroke-width="1.1"/>'
-        )
-        d_arm = min(w, h) * 0.36
-        parts.append(
-            f'  <line x1="{_f(cx - d_arm)}" y1="{_f(cy - d_arm * 0.65)}" x2="{_f(cx + d_arm)}" y2="{_f(cy + d_arm * 0.65)}" '
-            f'stroke="#818CF8" stroke-opacity="0.32" stroke-width="0.85"/>'
-        )
-        parts.append(
-            f'  <line x1="{_f(cx - d_arm * 0.65)}" y1="{_f(cy + d_arm)}" x2="{_f(cx + d_arm * 0.65)}" y2="{_f(cy - d_arm)}" '
-            f'stroke="#818CF8" stroke-opacity="0.32" stroke-width="0.85"/>'
-        )
-        parts.append(f'  <circle cx="{_f(cx)}" cy="{_f(cy)}" r="{_f(r_glow)}" fill="url(#{glow_id})"/>')
-        parts.append(
-            f'  <circle cx="{_f(cx)}" cy="{_f(cy)}" r="{_f(r_ring)}" fill="none" '
-            f'stroke="#BAE6FD" stroke-opacity="0.72" stroke-width="0.95" stroke-dasharray="3 2.5"/>'
-        )
-        parts.append(f'  <circle cx="{_f(cx)}" cy="{_f(cy)}" r="{_f(max(2.4, min(w, h) * 0.06))}" fill="#FEF9C3"/>')
-        for ox, oy, rr in ((-0.26, -0.22, 1.3), (0.26, 0.22, 1.3), (-0.20, 0.25, 1.1), (0.20, -0.25, 1.1)):
-            parts.append(
-                f'  <circle cx="{_f(cx + ox * w)}" cy="{_f(cy + oy * h)}" r="{_f(rr)}" '
-                f'fill="#7DD3FC" fill-opacity="0.7"/>'
-            )
-        border_stroke = color if (color and color.startswith("#")) else "#6366F1"
-
-    elif mode == "wavelet":
-        hw, hh = w / 2.0, h / 2.0
-        parts.append(f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(hw)}" height="{_f(hh)}" fill="#DBEAFE"/>')
-        parts.append(f'  <rect x="{_f(x + hw)}" y="{_f(y)}" width="{_f(hw)}" height="{_f(hh)}" fill="#EDE9FE"/>')
-        parts.append(f'  <rect x="{_f(x)}" y="{_f(y + hh)}" width="{_f(hw)}" height="{_f(hh)}" fill="#DCFCE7"/>')
-        parts.append(f'  <rect x="{_f(x + hw)}" y="{_f(y + hh)}" width="{_f(hw)}" height="{_f(hh)}" fill="#FFEDD5"/>')
-
-        parts.append(
-            f'  <rect x="{_f(x + hw * 0.18)}" y="{_f(y + hh * 0.18)}" '
-            f'width="{_f(hw * 0.64)}" height="{_f(hh * 0.64)}" rx="2.5" '
-            f'fill="#60A5FA" fill-opacity="0.55"/>'
-        )
-        for k in range(1, 5):
-            lx = x + hw + hw * (k / 5.0)
-            parts.append(
-                f'  <line x1="{_f(lx)}" y1="{_f(y + 4)}" x2="{_f(lx)}" y2="{_f(y + hh - 4)}" '
-                f'stroke="#7C3AED" stroke-opacity="0.45" stroke-width="1.2"/>'
-            )
-        for k in range(1, 5):
-            ly = y + hh + hh * (k / 5.0)
-            parts.append(
-                f'  <line x1="{_f(x + 4)}" y1="{_f(ly)}" x2="{_f(x + hw - 4)}" y2="{_f(ly)}" '
-                f'stroke="#15803D" stroke-opacity="0.45" stroke-width="1.2"/>'
-            )
-        for k in range(-1, 3):
-            sx1 = x + hw + 3 + max(0, k) * (hw * 0.28)
-            sy1 = y + hh + 3 + max(0, -k) * (hh * 0.28)
-            sx2 = x + w - 3 - max(0, -k) * (hw * 0.28)
-            sy2 = y + h - 3 - max(0, k) * (hh * 0.28)
-            parts.append(
-                f'  <line x1="{_f(sx1)}" y1="{_f(sy1)}" x2="{_f(sx2)}" y2="{_f(sy2)}" '
-                f'stroke="#EA580C" stroke-opacity="0.48" stroke-width="1.15"/>'
-            )
-        parts.append(
-            f'  <line x1="{_f(cx)}" y1="{_f(y)}" x2="{_f(cx)}" y2="{_f(y + h)}" stroke="#64748B" stroke-width="1.0"/>'
-        )
-        parts.append(
-            f'  <line x1="{_f(x)}" y1="{_f(cy)}" x2="{_f(x + w)}" y2="{_f(cy)}" stroke="#64748B" stroke-width="1.0"/>'
-        )
-        border_stroke = color if (color and color.startswith("#")) else "#64748B"
-
-    else:  # highpass
-        parts.append(f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" fill="#1E293B"/>')
-        parts.append(
-            f'  <path d="M{_f(x + w*0.10)},{_f(y + h*0.78)} L{_f(x + w*0.30)},{_f(y + h*0.36)} '
-            f'L{_f(x + w*0.50)},{_f(y + h*0.52)} L{_f(x + w*0.72)},{_f(y + h*0.22)} L{_f(x + w*0.92)},{_f(y + h*0.72)}" '
-            f'fill="none" stroke="#38BDF8" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>'
-        )
-        parts.append(
-            f'  <rect x="{_f(x + w*0.16)}" y="{_f(y + h*0.50)}" width="{_f(w*0.24)}" height="{_f(h*0.34)}" '
-            f'fill="none" stroke="#E0F2FE" stroke-width="1.25"/>'
-        )
-        parts.append(
-            f'  <rect x="{_f(x + w*0.54)}" y="{_f(y + h*0.34)}" width="{_f(w*0.28)}" height="{_f(h*0.50)}" '
-            f'fill="none" stroke="#BAE6FD" stroke-width="1.25"/>'
-        )
-        parts.append(
-            f'  <line x1="{_f(x + w*0.60)}" y1="{_f(y + h*0.44)}" x2="{_f(x + w*0.76)}" y2="{_f(y + h*0.44)}" '
-            f'stroke="#F472B6" stroke-width="1.15"/>'
-        )
-        parts.append(
-            f'  <line x1="{_f(x + w*0.60)}" y1="{_f(y + h*0.56)}" x2="{_f(x + w*0.76)}" y2="{_f(y + h*0.56)}" '
-            f'stroke="#F472B6" stroke-width="1.15"/>'
-        )
-        parts.append(
-            f'  <line x1="{_f(x + w*0.10)}" y1="{_f(y + h*0.84)}" x2="{_f(x + w*0.90)}" y2="{_f(y + h*0.84)}" '
-            f'stroke="#94A3B8" stroke-width="1.0" stroke-dasharray="3 2"/>'
-        )
-        border_stroke = color if (color and color.startswith("#")) else "#38BDF8"
-
-    parts.append("</g>")
-    parts.append(
-        f'<rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" rx="{_f(rx)}" '
-        f'fill="none" stroke="{border_stroke}" stroke-width="1.1"/>'
-    )
-    canvas.add("\n".join(parts), layer="nodes")
-
-    if label:
-        _add_caption(canvas, label, cx=cx, y_bottom=y + h, font_size=13.0, weight="600")
-
-    return _make_anchors(x, y, w, h)
-
-
-# ---------------------------------------------------------------------------
-# 5. channel_weights
+# 4. channel_weights
 # ---------------------------------------------------------------------------
 def channel_weights(
     canvas: Any,
@@ -681,7 +509,7 @@ def channel_weights(
     gap = 2.0
     parts = [
         "<g>",
-        f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" rx="4.5" '
+        f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" rx="1.8" '
         f'fill="{soft_bg}" stroke="{frame_stroke}" stroke-width="0.95"/>',
     ]
 
@@ -694,16 +522,16 @@ def channel_weights(
             if inner_w >= 26.0:
                 parts.append(
                     f'  <rect x="{_f(x + pad)}" y="{_f(cy_top)}" width="{_f(inner_w)}" height="{_f(cell_h)}" '
-                    f'rx="2.0" fill="#E2E8F0" fill-opacity="0.55"/>'
+                    f'rx="0.8" fill="#E2E8F0" fill-opacity="0.55"/>'
                 )
                 parts.append(
                     f'  <rect x="{_f(x + pad)}" y="{_f(cy_top)}" width="{_f(inner_w * wt)}" height="{_f(cell_h)}" '
-                    f'rx="2.0" fill="{bar_fill}"/>'
+                    f'rx="0.8" fill="{bar_fill}"/>'
                 )
             else:
                 parts.append(
                     f'  <rect x="{_f(x + pad)}" y="{_f(cy_top)}" width="{_f(inner_w)}" height="{_f(cell_h)}" '
-                    f'rx="2.0" fill="{bar_fill}" stroke="{accent}" stroke-opacity="0.28" stroke-width="0.5"/>'
+                    f'rx="0.8" fill="{bar_fill}" stroke="{accent}" stroke-opacity="0.28" stroke-width="0.5"/>'
                 )
     else:
         inner_h = max(4.0, h - 2 * pad)
@@ -715,11 +543,11 @@ def channel_weights(
             bar_fill = _blend_hex("#FFFFFF", accent, 0.25 + 0.75 * wt)
             parts.append(
                 f'  <rect x="{_f(cx_left)}" y="{_f(y + pad)}" width="{_f(cell_w)}" height="{_f(inner_h)}" '
-                f'rx="2.0" fill="#E2E8F0" fill-opacity="0.45"/>'
+                f'rx="0.8" fill="#E2E8F0" fill-opacity="0.45"/>'
             )
             parts.append(
                 f'  <rect x="{_f(cx_left)}" y="{_f(by_top)}" width="{_f(cell_w)}" height="{_f(bh)}" '
-                f'rx="2.0" fill="{bar_fill}"/>'
+                f'rx="0.8" fill="{bar_fill}"/>'
             )
 
     parts.append("</g>")
@@ -732,108 +560,7 @@ def channel_weights(
 
 
 # ---------------------------------------------------------------------------
-# 6. blur_kernel_card
-# ---------------------------------------------------------------------------
-def blur_kernel_card(
-    canvas: Any,
-    x: float,
-    y: float,
-    size: float = 34.0,
-    mode: str = "mtf",
-    label: str | None = None,
-    color: str = "accent",
-) -> dict[str, Any]:
-    """2D MTF/Gaussian PSF blur kernel heatmap or 2x2 sub-pixel PixelShuffle grid."""
-    if mode not in ("mtf", "gaussian", "pixel_shuffle"):
-        raise ValueError(
-            f"blur_kernel_card mode must be 'mtf', 'gaussian', or 'pixel_shuffle', got {mode!r}"
-        )
-
-    rx = min(6.0, size * 0.14)
-    clip_id = _uid("blur_clip")
-    _add_def(
-        canvas,
-        clip_id,
-        f'<clipPath id="{clip_id}"><rect x="{_f(x)}" y="{_f(y)}" width="{_f(size)}" height="{_f(size)}" rx="{_f(rx)}"/></clipPath>',
-    )
-
-    parts = [f'<g clip-path="url(#{clip_id})">']
-
-    if mode in ("mtf", "gaussian"):
-        n = 7 if size >= 38.0 else 5
-        cell = size / n
-        mid = (n - 1) / 2.0
-        sigma = n * (0.24 if mode == "gaussian" else 0.27)
-        ramp = ("#0F172A", "#1D4ED8", "#0EA5E9", "#F59E0B", "#FEF3C7")
-
-        def _ramp_color(val: float) -> str:
-            v = max(0.0, min(1.0, val)) * (len(ramp) - 1)
-            idx = min(len(ramp) - 2, int(v))
-            return _blend_hex(ramp[idx], ramp[idx + 1], v - idx)
-
-        for r in range(n):
-            for c in range(n):
-                dr = r - mid
-                dc = c - mid
-                dist2 = dr * dr + dc * dc
-                if mode == "mtf":
-                    d_ell = (dr * 0.92) ** 2 + (dc * 1.08) ** 2
-                    val = math.exp(-d_ell / (2.0 * sigma * sigma))
-                    ring = 0.08 * math.cos(math.sqrt(dist2) * 2.1) * math.exp(-dist2 / (4.5 * sigma * sigma))
-                    val = max(0.03, min(1.0, val + ring))
-                else:
-                    val = math.exp(-dist2 / (2.0 * sigma * sigma))
-                parts.append(
-                    f'  <rect x="{_f(x + c * cell)}" y="{_f(y + r * cell)}" '
-                    f'width="{_f(cell + 0.35)}" height="{_f(cell + 0.35)}" fill="{_ramp_color(val)}"/>'
-                )
-        if mode == "mtf":
-            parts.append(
-                f'  <circle cx="{_f(x + size / 2.0)}" cy="{_f(y + size / 2.0)}" r="{_f(size * 0.31)}" '
-                f'fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="0.9" stroke-dasharray="2.5 2"/>'
-            )
-        border = "#475569"
-    else:  # pixel_shuffle
-        n = 4
-        cell = size / n
-        sub_colors = (
-            ("#60A5FA", "#34D399"),
-            ("#FB923C", "#A78BFA"),
-        )
-        parts.append(f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(size)}" height="{_f(size)}" fill="#FFFFFF"/>')
-        for r in range(n):
-            for c in range(n):
-                fill = sub_colors[r % 2][c % 2]
-                parts.append(
-                    f'  <rect x="{_f(x + c * cell + 0.8)}" y="{_f(y + r * cell + 0.8)}" '
-                    f'width="{_f(cell - 1.6)}" height="{_f(cell - 1.6)}" rx="1.8" fill="{fill}"/>'
-                )
-        half = size / 2.0
-        parts.append(
-            f'  <line x1="{_f(x + half)}" y1="{_f(y)}" x2="{_f(x + half)}" y2="{_f(y + size)}" '
-            f'stroke="#334155" stroke-opacity="0.55" stroke-width="1.05"/>'
-        )
-        parts.append(
-            f'  <line x1="{_f(x)}" y1="{_f(y + half)}" x2="{_f(x + size)}" y2="{_f(y + half)}" '
-            f'stroke="#334155" stroke-opacity="0.55" stroke-width="1.05"/>'
-        )
-        border = canvas.resolve_color(color)
-
-    parts.append("</g>")
-    parts.append(
-        f'<rect x="{_f(x)}" y="{_f(y)}" width="{_f(size)}" height="{_f(size)}" rx="{_f(rx)}" '
-        f'fill="none" stroke="{border}" stroke-width="1.05"/>'
-    )
-    canvas.add("\n".join(parts), layer="nodes")
-
-    if label:
-        _add_caption(canvas, label, cx=x + size / 2.0, y_bottom=y + size, font_size=12.8, weight="600")
-
-    return _make_anchors(x, y, size, size)
-
-
-# ---------------------------------------------------------------------------
-# 7. patch_grid
+# 5. patch_grid
 # ---------------------------------------------------------------------------
 def patch_grid(
     canvas: Any,
@@ -867,8 +594,8 @@ def patch_grid(
 
     parts = [
         "<g>",
-        f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(gw)}" height="{_f(gh)}" rx="5.5" '
-        f'fill="#FFFFFF" stroke="{base_edge}" stroke-opacity="0.55" stroke-width="0.9"/>',
+        f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(gw)}" height="{_f(gh)}" rx="1.8" '
+        f'fill="#FFFFFF" stroke="{base_edge}" stroke-opacity="0.65" stroke-width="0.9"/>',
     ]
     for r in range(rows):
         for c in range(cols):
@@ -876,13 +603,13 @@ def patch_grid(
             cy = y + pad + r * (ch + gap)
             if (r, c) in hl_set:
                 parts.append(
-                    f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cw)}" height="{_f(ch)}" rx="2.4" '
+                    f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cw)}" height="{_f(ch)}" rx="0.8" '
                     f'fill="{hl_fill}" stroke="{hl_stroke}" stroke-width="1.3"/>'
                 )
             else:
                 cell_fill = base_fill if (r + c) % 2 == 0 else base_alt
                 parts.append(
-                    f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cw)}" height="{_f(ch)}" rx="2.4" '
+                    f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cw)}" height="{_f(ch)}" rx="0.8" '
                     f'fill="{cell_fill}" stroke="{base_edge}" stroke-opacity="0.65" stroke-width="0.7"/>'
                 )
     parts.append("</g>")
@@ -926,7 +653,7 @@ def masked_grid(
 
     parts = [
         "<g>",
-        f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(gw)}" height="{_f(gh)}" rx="5.5" '
+        f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(gw)}" height="{_f(gh)}" rx="1.8" '
         f'fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>',
     ]
     for r in range(rows):
@@ -935,7 +662,7 @@ def masked_grid(
             cy = y + pad + r * (ch + gap)
             if (r, c) in mask_set:
                 parts.append(
-                    f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cw)}" height="{_f(ch)}" rx="2.4" '
+                    f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cw)}" height="{_f(ch)}" rx="0.8" '
                     f'fill="#F1F5F9" stroke="#94A3B8" stroke-width="0.95" stroke-dasharray="2.4 1.8"/>'
                 )
                 parts.append(
@@ -946,7 +673,7 @@ def masked_grid(
             else:
                 cell_fill = base_fill if (r + c) % 2 == 0 else base_alt
                 parts.append(
-                    f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cw)}" height="{_f(ch)}" rx="2.4" '
+                    f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cw)}" height="{_f(ch)}" rx="0.8" '
                     f'fill="{cell_fill}" stroke="{base_edge}" stroke-opacity="0.7" stroke-width="0.75"/>'
                 )
     parts.append("</g>")
@@ -999,7 +726,7 @@ def token_strip(
     total_h = max(sy + sh for _, sy, _, sh, _, _ in slots)
 
     for sx, sy, sw, sh, is_cls, tok in slots:
-        rx = min(3.5, min(sw, sh) * 0.28)
+        rx = min(1.4, min(sw, sh) * 0.22)
         px, py = x + sx, y + sy
         if is_cls:
             cls_fill = _blend_hex(accent, "#FFFFFF", 0.72)
@@ -1168,7 +895,7 @@ def attention_matrix(
 
     parts = [
         "<g>",
-        f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(size)}" height="{_f(size)}" rx="5.0" '
+        f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(size)}" height="{_f(size)}" rx="1.8" '
         f'fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.95"/>',
     ]
 
@@ -1178,7 +905,7 @@ def attention_matrix(
             cy = y + pad + r * (cell + gap)
             if mode == "causal" and c > r:
                 parts.append(
-                    f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cell)}" height="{_f(cell)}" rx="1.6" '
+                    f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cell)}" height="{_f(cell)}" rx="0.6" '
                     f'fill="#F1F5F9" stroke="#E2E8F0" stroke-width="0.5"/>'
                 )
                 continue
@@ -1195,7 +922,7 @@ def attention_matrix(
 
             fill = _blend_hex("#F8FAFC", accent, wt)
             parts.append(
-                f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cell)}" height="{_f(cell)}" rx="1.6" fill="{fill}"/>'
+                f'  <rect x="{_f(cx)}" y="{_f(cy)}" width="{_f(cell)}" height="{_f(cell)}" rx="0.6" fill="{fill}"/>'
             )
 
     parts.append("</g>")
@@ -1208,304 +935,48 @@ def attention_matrix(
 
 
 # ---------------------------------------------------------------------------
-# 12. noise_map
+# 10. image_card (real Base64 image or bundled real cv_ops domain image)
 # ---------------------------------------------------------------------------
-def noise_map(
-    canvas: Any,
-    x: float,
-    y: float,
-    w: float = 56.0,
-    h: float = 56.0,
-    seed: int = 42,
-    intensity: float = 0.85,
-    label: str | None = "x_T",
-    cells: int = 12,
-) -> dict[str, Any]:
-    """Deterministic speckled Gaussian noise block (pure vector SVG)."""
-    rx = min(6.0, min(w, h) * 0.14)
-    clip_id = _uid("noise_clip")
-    _add_def(
-        canvas,
-        clip_id,
-        f'<clipPath id="{clip_id}"><rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" rx="{_f(rx)}"/></clipPath>',
-    )
+_VALID_IMAGE_PROXIES = ("pan", "lrms", "hrms", "ir", "vi", "sr_hr", "sr_lr")
 
-    cols = max(4, int(cells))
-    rows = max(4, round(cols * (h / max(1.0, w))))
-    cw = w / cols
-    ch = h / rows
-    rng = random.Random(seed)
-    sigma = 0.25 * max(0.2, min(1.5, float(intensity)))
 
-    parts = [f'<g clip-path="url(#{clip_id})">']
-    for r in range(rows):
-        for c in range(cols):
-            g_val = max(0.08, min(0.96, rng.gauss(0.54, sigma)))
-            fill = _blend_hex("#1E293B", "#F8FAFC", g_val)
-            parts.append(
-                f'  <rect x="{_f(x + c * cw)}" y="{_f(y + r * ch)}" '
-                f'width="{_f(cw + 0.3)}" height="{_f(ch + 0.3)}" fill="{fill}"/>'
-            )
-    parts.append("</g>")
-    parts.append(
-        f'<rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" rx="{_f(rx)}" '
-        f'fill="none" stroke="#64748B" stroke-width="1.05"/>'
-    )
-    canvas.add("\n".join(parts), layer="nodes")
-
-    if label:
-        _add_caption(
-            canvas,
-            label,
-            cx=x + w / 2.0,
-            y_bottom=y + h,
-            math_mode=("_" in label or "^" in label or len(label) <= 4),
-            font_size=13.2,
-            weight="600",
+def _load_real_domain_uri(proxy: str) -> tuple[str, str]:
+    """Load a real bundled domain sample image via cv_ops and return (data_uri, border_hex)."""
+    p = proxy.strip().lower()
+    if p not in _VALID_IMAGE_PROXIES:
+        raise ValueError(
+            f"Unknown image_card proxy {proxy!r}. Expected one of: "
+            "'pan', 'lrms', 'hrms', 'ir', 'vi', 'sr_hr', 'sr_lr'."
         )
+    try:
+        from . import cv_ops as CV
+    except ImportError:
+        import cv_ops as CV
 
-    return _make_anchors(x, y, w, h)
-
-
-# ---------------------------------------------------------------------------
-# 13a. image_card (real Base64 image + domain-authentic CV synthetic proxies)
-# ---------------------------------------------------------------------------
-def _render_domain_proxy(proxy: str, x: float, y: float, w: float, h: float, canvas: Any) -> tuple[str, str]:
-    """Return (inner_svg_elements, frame_stroke_hex) for synthetic domain proxies."""
-    p = proxy.lower()
     if p == "pan":
-        el = [
-            f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" fill="#E2E8F0"/>',
-            f'  <polygon points="{_f(x)},{_f(y + h*0.62)} {_f(x + w)},{_f(y + h*0.26)} '
-            f'{_f(x + w)},{_f(y + h*0.42)} {_f(x)},{_f(y + h*0.78)}" fill="#94A3B8"/>',
-            f'  <line x1="{_f(x)}" y1="{_f(y + h*0.70)}" x2="{_f(x + w)}" y2="{_f(y + h*0.34)}" '
-            f'stroke="#F8FAFC" stroke-width="0.9" stroke-dasharray="3.5 2.5"/>',
-            f'  <rect x="{_f(x + w*0.10)}" y="{_f(y + h*0.12)}" width="{_f(w*0.28)}" height="{_f(h*0.32)}" fill="#475569"/>',
-            f'  <rect x="{_f(x + w*0.08)}" y="{_f(y + h*0.10)}" width="{_f(w*0.26)}" height="{_f(h*0.30)}" fill="#F8FAFC" stroke="#64748B" stroke-width="0.6"/>',
-            f'  <rect x="{_f(x + w*0.44)}" y="{_f(y + h*0.08)}" width="{_f(w*0.24)}" height="{_f(h*0.20)}" fill="#64748B"/>',
-            f'  <rect x="{_f(x + w*0.42)}" y="{_f(y + h*0.06)}" width="{_f(w*0.22)}" height="{_f(h*0.18)}" fill="#CBD5E1" stroke="#475569" stroke-width="0.6"/>',
-            f'  <rect x="{_f(x + w*0.56)}" y="{_f(y + h*0.54)}" width="{_f(w*0.32)}" height="{_f(h*0.32)}" fill="#334155"/>',
-            f'  <rect x="{_f(x + w*0.54)}" y="{_f(y + h*0.52)}" width="{_f(w*0.30)}" height="{_f(h*0.30)}" fill="#E2E8F0" stroke="#475569" stroke-width="0.6"/>',
-            f'  <rect x="{_f(x + w*0.60)}" y="{_f(y + h*0.58)}" width="{_f(w*0.18)}" height="{_f(h*0.16)}" fill="#94A3B8"/>',
-            f'  <rect x="{_f(x + w*0.14)}" y="{_f(y + h*0.76)}" width="{_f(w*0.24)}" height="{_f(h*0.14)}" fill="#64748B"/>',
-        ]
-        return "\n".join(el), "#64748B"
-
-    if p == "lrms":
-        grid_colors = (
-            ("#FB923C", "#FDBA74", "#4ADE80", "#22C55E", "#38BDF8"),
-            ("#F87171", "#FDE047", "#86EFAC", "#60A5FA", "#38BDF8"),
-            ("#4ADE80", "#86EFAC", "#93C5FD", "#60A5FA", "#FDBA74"),
-            ("#38BDF8", "#93C5FD", "#FDE047", "#FB923C", "#F87171"),
-            ("#22C55E", "#4ADE80", "#FDBA74", "#EF4444", "#FCA5A5"),
-        )
-        n = 5
-        cw, ch = w / n, h / n
-        el = []
-        for r in range(n):
-            for c in range(n):
-                el.append(
-                    f'  <rect x="{_f(x + c * cw)}" y="{_f(y + r * ch)}" '
-                    f'width="{_f(cw + 0.35)}" height="{_f(ch + 0.35)}" fill="{grid_colors[r][c]}"/>'
-                )
-        return "\n".join(el), "#3B82F6"
-
-    if p == "hrms":
-        # Sharp high-res remote-sensing geometry fused with muted multispectral bands
-        el = [
-            f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" fill="#7BB686"/>',
-            f'  <rect x="{_f(x + w*0.54)}" y="{_f(y)}" width="{_f(w*0.46)}" height="{_f(h*0.36)}" fill="#4A8CC7"/>',
-            f'  <rect x="{_f(x)}" y="{_f(y + h*0.64)}" width="{_f(w*0.48)}" height="{_f(h*0.36)}" fill="#5E9E6E"/>',
-            f'  <polygon points="{_f(x)},{_f(y + h*0.62)} {_f(x + w)},{_f(y + h*0.26)} '
-            f'{_f(x + w)},{_f(y + h*0.42)} {_f(x)},{_f(y + h*0.78)}" fill="#CBD5E1"/>',
-            f'  <line x1="{_f(x)}" y1="{_f(y + h*0.70)}" x2="{_f(x + w)}" y2="{_f(y + h*0.34)}" '
-            f'stroke="#F8FAFC" stroke-width="0.85" stroke-dasharray="3.5 2.5"/>',
-            f'  <rect x="{_f(x + w*0.08)}" y="{_f(y + h*0.10)}" width="{_f(w*0.28)}" height="{_f(h*0.30)}" fill="#D98254" stroke="#8F4A28" stroke-width="0.65"/>',
-            f'  <rect x="{_f(x + w*0.42)}" y="{_f(y + h*0.06)}" width="{_f(w*0.22)}" height="{_f(h*0.18)}" fill="#D6BE6B" stroke="#8C7834" stroke-width="0.6"/>',
-            f'  <rect x="{_f(x + w*0.54)}" y="{_f(y + h*0.52)}" width="{_f(w*0.32)}" height="{_f(h*0.32)}" fill="#C96A63" stroke="#7F3B36" stroke-width="0.65"/>',
-            f'  <rect x="{_f(x + w*0.60)}" y="{_f(y + h*0.58)}" width="{_f(w*0.18)}" height="{_f(h*0.16)}" fill="#E2A49F"/>',
-        ]
-        return "\n".join(el), "#0D9488"
-
-    if p == "ir":
-        # Scientific inferno/plasma multi-Gaussian thermal intensity field + isothermal contours
-        bg_id = _uid("ir_bg")
-        plume_a = _uid("ir_pa")
-        plume_b = _uid("ir_pb")
-        _add_def(
-            canvas,
-            bg_id,
-            f'<linearGradient id="{bg_id}" x1="0%" y1="0%" x2="100%" y2="100%">'
-            f'<stop offset="0%" stop-color="#0D0829"/>'
-            f'<stop offset="52%" stop-color="#221150"/>'
-            f'<stop offset="100%" stop-color="#3E116E"/>'
-            f"</linearGradient>",
-        )
-        _add_def(
-            canvas,
-            plume_a,
-            f'<radialGradient id="{plume_a}" cx="50%" cy="50%" r="50%">'
-            f'<stop offset="0%" stop-color="#FCFDBF" stop-opacity="1.0"/>'
-            f'<stop offset="28%" stop-color="#FEAF77" stop-opacity="0.95"/>'
-            f'<stop offset="58%" stop-color="#D3436E" stop-opacity="0.72"/>'
-            f'<stop offset="84%" stop-color="#5F187F" stop-opacity="0.32"/>'
-            f'<stop offset="100%" stop-color="#221150" stop-opacity="0.0"/>'
-            f"</radialGradient>",
-        )
-        _add_def(
-            canvas,
-            plume_b,
-            f'<radialGradient id="{plume_b}" cx="50%" cy="50%" r="50%">'
-            f'<stop offset="0%" stop-color="#FEE8A8" stop-opacity="0.95"/>'
-            f'<stop offset="36%" stop-color="#F1605D" stop-opacity="0.78"/>'
-            f'<stop offset="72%" stop-color="#721F81" stop-opacity="0.38"/>'
-            f'<stop offset="100%" stop-color="#221150" stop-opacity="0.0"/>'
-            f"</radialGradient>",
-        )
-        cx1, cy1 = x + w * 0.36, y + h * 0.44
-        cx2, cy2 = x + w * 0.69, y + h * 0.64
-        el = [
-            f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" fill="url(#{bg_id})"/>',
-            # Subtle ambient structural backdrop band
-            f'  <rect x="{_f(x)}" y="{_f(y + h*0.66)}" width="{_f(w)}" height="{_f(h*0.34)}" fill="#2C115F" fill-opacity="0.55"/>',
-            f'  <line x1="{_f(x)}" y1="{_f(y + h*0.66)}" x2="{_f(x + w)}" y2="{_f(y + h*0.66)}" stroke="#721F81" stroke-opacity="0.45" stroke-width="0.7"/>',
-            # Smooth multi-Gaussian thermal plumes
-            f'  <ellipse cx="{_f(cx1)}" cy="{_f(cy1)}" rx="{_f(w*0.34)}" ry="{_f(h*0.38)}" fill="url(#{plume_a})"/>',
-            f'  <ellipse cx="{_f(cx2)}" cy="{_f(cy2)}" rx="{_f(w*0.30)}" ry="{_f(h*0.24)}" fill="url(#{plume_b})"/>',
-            # Subtle scientific isothermal contour rings
-            f'  <ellipse cx="{_f(cx1)}" cy="{_f(cy1)}" rx="{_f(w*0.13)}" ry="{_f(h*0.15)}" fill="none" stroke="#FCFDBF" stroke-opacity="0.55" stroke-width="0.65"/>',
-            f'  <ellipse cx="{_f(cx1)}" cy="{_f(cy1)}" rx="{_f(w*0.24)}" ry="{_f(h*0.27)}" fill="none" stroke="#FEAF77" stroke-opacity="0.38" stroke-width="0.6" stroke-dasharray="2.5 1.8"/>',
-            f'  <ellipse cx="{_f(cx2)}" cy="{_f(cy2)}" rx="{_f(w*0.16)}" ry="{_f(h*0.12)}" fill="none" stroke="#FD9A6A" stroke-opacity="0.45" stroke-width="0.6" stroke-dasharray="2.2 1.6"/>',
-        ]
-        return "\n".join(el), "#C2410C"
-
-    if p == "vi":
-        # Crisp natural-luminance urban/architectural photography proxy (zero cartoon clip-art)
-        sky_id = _uid("vi_sky")
-        facade_id = _uid("vi_fac")
-        _add_def(
-            canvas,
-            sky_id,
-            f'<linearGradient id="{sky_id}" x1="0%" y1="0%" x2="0%" y2="100%">'
-            f'<stop offset="0%" stop-color="#94AFC9"/>'
-            f'<stop offset="100%" stop-color="#DCE5EE"/>'
-            f"</linearGradient>",
-        )
-        _add_def(
-            canvas,
-            facade_id,
-            f'<linearGradient id="{facade_id}" x1="0%" y1="0%" x2="100%" y2="100%">'
-            f'<stop offset="0%" stop-color="#E2E8F0"/>'
-            f'<stop offset="100%" stop-color="#B6C2CF"/>'
-            f"</linearGradient>",
-        )
-        el = [
-            f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h*0.58)}" fill="url(#{sky_id})"/>',
-            # Urban asphalt foreground & receding curb
-            f'  <rect x="{_f(x)}" y="{_f(y + h*0.58)}" width="{_f(w)}" height="{_f(h*0.42)}" fill="#64748B"/>',
-            f'  <polygon points="{_f(x)},{_f(y + h*0.76)} {_f(x + w)},{_f(y + h*0.64)} '
-            f'{_f(x + w)},{_f(y + h)} {_f(x)},{_f(y + h)}" fill="#475569"/>',
-            f'  <line x1="{_f(x)}" y1="{_f(y + h*0.86)}" x2="{_f(x + w)}" y2="{_f(y + h*0.73)}" '
-            f'stroke="#CBD5E1" stroke-opacity="0.7" stroke-width="0.85" stroke-dasharray="4 3"/>',
-            # Modern geometric architectural block (left foreground)
-            f'  <polygon points="{_f(x + w*0.04)},{_f(y + h*0.16)} {_f(x + w*0.44)},{_f(y + h*0.24)} '
-            f'{_f(x + w*0.44)},{_f(y + h*0.72)} {_f(x + w*0.04)},{_f(y + h*0.76)}" fill="url(#{facade_id})" stroke="#64748B" stroke-width="0.65"/>',
-            # Shaded architectural side plane (depth & luminance contrast)
-            f'  <polygon points="{_f(x + w*0.44)},{_f(y + h*0.24)} {_f(x + w*0.56)},{_f(y + h*0.28)} '
-            f'{_f(x + w*0.56)},{_f(y + h*0.68)} {_f(x + w*0.44)},{_f(y + h*0.72)}" fill="#7A8B9E"/>',
-            # Secondary distant tower
-            f'  <rect x="{_f(x + w*0.62)}" y="{_f(y + h*0.14)}" width="{_f(w*0.30)}" height="{_f(h*0.50)}" fill="#CBD5E1" stroke="#64748B" stroke-width="0.6"/>',
-            # Subtle muted foliage strip along street level
-            f'  <rect x="{_f(x + w*0.56)}" y="{_f(y + h*0.54)}" width="{_f(w*0.44)}" height="{_f(h*0.11)}" fill="#4D705B" fill-opacity="0.88"/>',
-        ]
-        # Crisp facade structural window rhythm
-        for r in range(3):
-            wy = y + h * (0.28 + r * 0.13)
-            el.append(
-                f'  <line x1="{_f(x + w*0.09)}" y1="{_f(wy)}" x2="{_f(x + w*0.39)}" y2="{_f(wy + h*0.04)}" '
-                f'stroke="#475569" stroke-opacity="0.72" stroke-width="1.4"/>'
-            )
-        for c in range(3):
-            wx = x + w * (0.68 + c * 0.08)
-            el.append(
-                f'  <line x1="{_f(wx)}" y1="{_f(y + h*0.19)}" x2="{_f(wx)}" y2="{_f(y + h*0.52)}" '
-                f'stroke="#64748B" stroke-opacity="0.65" stroke-width="0.85"/>'
-            )
-        return "\n".join(el), "#3B82F6"
-
-    if p == "sr_hr":
-        # Urban100-style high-frequency architectural facade & diagonal louver structure
-        sky_id = _uid("srhr_sky")
-        _add_def(
-            canvas,
-            sky_id,
-            f'<linearGradient id="{sky_id}" x1="0%" y1="0%" x2="100%" y2="100%">'
-            f'<stop offset="0%" stop-color="#89AECB"/>'
-            f'<stop offset="100%" stop-color="#D9E6F2"/>'
-            f"</linearGradient>",
-        )
-        el = [
-            f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" fill="url(#{sky_id})"/>',
-            # Primary sunlit high-rise facade (sharp diagonal perspective)
-            f'  <polygon points="{_f(x)},{_f(y + h*0.34)} {_f(x + w*0.64)},{_f(y + h*0.10)} '
-            f'{_f(x + w*0.64)},{_f(y + h)} {_f(x)},{_f(y + h)}" fill="#EDF2F7" stroke="#475569" stroke-width="0.75"/>',
-            # Deep cool-slate side facade (strong structural edge)
-            f'  <polygon points="{_f(x + w*0.64)},{_f(y + h*0.10)} {_f(x + w)},{_f(y + h*0.26)} '
-            f'{_f(x + w)},{_f(y + h)} {_f(x + w*0.64)},{_f(y + h)}" fill="#475569"/>',
-        ]
-        # High-frequency parallel architectural ribs / louvers on sunlit face
-        for k in range(1, 8):
-            frac = k / 8.0
-            y_left = y + h * (0.34 + 0.66 * frac)
-            y_mid = y + h * (0.10 + 0.90 * frac)
-            el.append(
-                f'  <line x1="{_f(x + 1)}" y1="{_f(y_left)}" x2="{_f(x + w*0.63)}" y2="{_f(y_mid)}" '
-                f'stroke="#334155" stroke-opacity="0.78" stroke-width="0.95"/>'
-            )
-        # Fine vertical steel mullions on sunlit face
-        for k in range(1, 5):
-            vx = x + w * (0.64 * k / 5.0)
-            vy_top = y + h * (0.34 - 0.24 * (k / 5.0))
-            el.append(
-                f'  <line x1="{_f(vx)}" y1="{_f(vy_top)}" x2="{_f(vx)}" y2="{_f(y + h)}" '
-                f'stroke="#64748B" stroke-opacity="0.72" stroke-width="0.75"/>'
-            )
-        # Crisp window bands on shaded side face
-        for k in range(1, 6):
-            frac = k / 6.0
-            y1 = y + h * (0.14 + 0.84 * frac)
-            y2 = y + h * (0.28 + 0.72 * frac)
-            el.append(
-                f'  <line x1="{_f(x + w*0.66)}" y1="{_f(y1)}" x2="{_f(x + w - 1)}" y2="{_f(y2)}" '
-                f'stroke="#94A3B8" stroke-opacity="0.72" stroke-width="0.85"/>'
-            )
-        return "\n".join(el), "#0D9488"
-
-    if p == "sr_lr":
-        # Coarse 6x6 downsampled/aliased low-frequency mosaic of the exact sr_hr Urban100 scene
-        grid = (
-            ("#91B4CF", "#9DBCD5", "#AFC9DD", "#B7CEE0", "#9CBAD2", "#B5CDE0"),
-            ("#9DBCD5", "#B3CBE0", "#CBD7E2", "#94A3B8", "#64748B", "#94AFC9"),
-            ("#C8D4DF", "#D8E0E8", "#B9C5D1", "#A8B6C4", "#55657B", "#5E6E84"),
-            ("#D5DEE7", "#B8C4D0", "#CBD5E1", "#9AA8B8", "#4F5F75", "#56667C"),
-            ("#BCC8D4", "#CED8E2", "#A8B5C4", "#C3CED9", "#4B5B71", "#526278"),
-            ("#CBD5E1", "#B0BCC9", "#C5CFD9", "#9EAAB9", "#46566C", "#4E5E74"),
-        )
-        n = 6
-        cw, ch = w / n, h / n
-        el = []
-        for r in range(n):
-            for c in range(n):
-                el.append(
-                    f'  <rect x="{_f(x + c * cw)}" y="{_f(y + r * ch)}" '
-                    f'width="{_f(cw + 0.35)}" height="{_f(ch + 0.35)}" fill="{grid[r][c]}"/>'
-                )
-        return "\n".join(el), "#64748B"
-
-    raise ValueError(
-        f"Unknown image_card proxy {proxy!r}. Expected one of: "
-        "'pan', 'lrms', 'hrms', 'ir', 'vi', 'sr_hr', 'sr_lr'."
-    )
+        arr = CV.load_sample_image("pan", size=(128, 128))
+        border = "#2B3440"
+    elif p == "lrms":
+        base = CV.load_sample_image("remote_urban", size=(128, 128))
+        arr = CV.derive_pan_lrms_hrms(base, ratio=4)["lrms"]
+        border = "#3B78B8"
+    elif p == "hrms":
+        arr = CV.load_sample_image("remote_urban", size=(128, 128))
+        border = "#1D5FA7"
+    elif p == "ir":
+        arr = CV.load_sample_image("ir", size=(128, 128))
+        border = "#C2410C"
+    elif p == "vi":
+        arr = CV.load_sample_image("natural", size=(128, 128))
+        border = "#2B3440"
+    elif p == "sr_hr":
+        arr = CV.load_sample_image("natural", size=(128, 128))
+        border = "#0D9488"
+    else:  # sr_lr
+        base = CV.load_sample_image("natural", size=(128, 128))
+        arr = CV.derive_pan_lrms_hrms(base, ratio=4)["lrms"]
+        border = "#525B66"
+    return CV.encode_png_data_uri(arr), border
 
 
 def image_card(
@@ -1518,17 +989,16 @@ def image_card(
     proxy: str = "pan",
     stacked: int = 0,
     caption: str | None = None,
-    rx: float = 5.5,
+    rx: float = 1.2,
 ) -> dict[str, Any]:
-    """Rounded image thumbnail supporting Base64 real photos, domain proxies, and multi-band stacking."""
+    """Sharp-cornered image tile supporting custom files, bundled real domain images, and multi-band stacking."""
     n_stack = max(0, int(stacked))
-    dx, dy = 4.5, -4.0
+    dx, dy = 4.0, -3.6
 
-    is_proxy = img_path is None
-    parts = ['<g class="cv-image-proxy">' if is_proxy else '<g class="cv-image-real">']
+    parts = ['<g class="cv-image-real">']
     if n_stack > 0:
         band_fills = (
-            ("#FCA5A5", "#FDBA74", "#86EFAC", "#93C5FD")
+            ("#C8DDF2", "#D6EAD8", "#F7DFC6", "#EAE4F8")
             if proxy.lower() in ("lrms", "hrms")
             else ("#CBD5E1", "#DBEAFE", "#E2E8F0", "#CBD5E1")
         )
@@ -1539,7 +1009,7 @@ def image_card(
             bedge = shade_hex(bfill, 0.72)
             parts.append(
                 f'  <rect x="{_f(sx)}" y="{_f(sy)}" width="{_f(w)}" height="{_f(h)}" rx="{_f(rx)}" '
-                f'fill="{bfill}" fill-opacity="0.88" stroke="{bedge}" stroke-width="0.95"/>'
+                f'fill="{bfill}" fill-opacity="0.90" stroke="{bedge}" stroke-width="0.90"/>'
             )
 
     clip_id = _uid("img_clip")
@@ -1556,19 +1026,19 @@ def image_card(
         mime, _ = mimetypes.guess_type(str(p))
         mime = mime or "image/png"
         b64 = base64.b64encode(p.read_bytes()).decode("ascii")
-        parts.append(
-            f'  <image x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" '
-            f'href="data:{mime};base64,{b64}" preserveAspectRatio="xMidYMid slice" '
-            f'clip-path="url(#{clip_id})"/>'
-        )
-        border = "#64748B"
+        uri = f"data:{mime};base64,{b64}"
+        border = "#2B3440"
     else:
-        inner, border = _render_domain_proxy(proxy, x, y, w, h, canvas)
-        parts.append(f'  <g clip-path="url(#{clip_id})">\n{inner}\n  </g>')
+        uri, border = _load_real_domain_uri(proxy)
 
     parts.append(
+        f'  <image x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" '
+        f'href="{uri}" preserveAspectRatio="xMidYMid slice" '
+        f'clip-path="url(#{clip_id})"/>'
+    )
+    parts.append(
         f'  <rect x="{_f(x)}" y="{_f(y)}" width="{_f(w)}" height="{_f(h)}" rx="{_f(rx)}" '
-        f'fill="none" stroke="{border}" stroke-width="1.1"/>'
+        f'fill="none" stroke="{border}" stroke-width="0.95"/>'
     )
     parts.append("</g>")
     canvas.add("\n".join(parts), layer="nodes")
@@ -1889,15 +1359,12 @@ __all__ = [
     "cuboid_3d",
     "feature_stack",
     "unet_pyramid",
-    "freq_spectrum_card",
     "channel_weights",
-    "blur_kernel_card",
     "patch_grid",
     "masked_grid",
     "token_strip",
     "isometric_grid",
     "attention_matrix",
-    "noise_map",
     "image_card",
     "zoom_callout",
     "grid_cube_3d",
